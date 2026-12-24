@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{ transformer.code }} · trafo</title>
+<style>
+  :root { color-scheme: light; --ink: #17212b; --muted: #55636f; --line: #ccd4da; --accent: #0b5c8a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3f5f7; color: var(--ink); font: 17px/1.45 system-ui, sans-serif; }
+  main { max-width: 34rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+  h1 { margin: 0; font-size: 1.75rem; }
+  h2 { margin: 2rem 0 .75rem; font-size: 1.15rem; }
+  .facts, .empty, li small { color: var(--muted); }
+  .facts { margin: .25rem 0 0; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { padding: .7rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  li small { display: block; }
+  .note { margin: 1rem 0 0; padding: .75rem .9rem; border-radius: 6px; }
+  .ok { background: #dff1e4; color: #14502a; }
+  .bad { background: #fbe3e0; color: #8a1f12; }
+  label { display: block; margin: 0 0 1rem; font-weight: 600; }
+  input, select, textarea { display: block; width: 100%; margin-top: .3rem; padding: .7rem;
+    border: 1px solid #8b98a3; border-radius: 6px; background: #fff; color: inherit; font: inherit; }
+  button { width: 100%; padding: .9rem; border: 0; border-radius: 6px; background: var(--accent);
+    color: #fff; font: inherit; font-weight: 700; }
+  :focus-visible { outline: 3px solid #e09a1a; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>{{ transformer.code }}</h1>
+  <p class="facts">{{ transformer.rated_power_kva }} kVA, {{ transformer.customer_count }} customers,
+    installed {{ transformer.installed_on.year }}</p>
+
+  {% if saved %}<p class="note ok" role="status">Fault saved.</p>{% endif %}
+  {% if error %}<p class="note bad" role="alert">{{ error }}</p>{% endif %}
+
+  <h2>Open faults</h2>
+  {% if open_faults %}
+  <ul>
+    {% for fault in open_faults %}
+    <li>{{ fault.fault_type | replace("_", " ") | capitalize }}
+      {% if fault.description %}<div>{{ fault.description }}</div>{% endif %}
+      <small>{{ fault.opened_at | local_time }}, {{ fault.reported_by }}</small></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">No open faults on this transformer.</p>{% endif %}
+
+  <h2>Report a fault</h2>
+  <form method="post" action="/t/{{ transformer.qr_token }}/faults">
+    <label>Fault type
+      <select name="fault_type" required>
+        {% for type in fault_types %}
+        <option value="{{ type }}" {% if form.fault_type == type %}selected{% endif %}>
+          {{ type | replace("_", " ") | capitalize }}</option>
+        {% endfor %}
+      </select></label>
+    <label>Description
+      <textarea name="description" rows="3" maxlength="2000">{{ form.description }}</textarea></label>
+    <label>Your name
+      <input name="reported_by" required maxlength="100" autocomplete="name" value="{{ form.reported_by }}"></label>
+    <label>Access code
+      <input name="access_code" type="password" required autocomplete="off"></label>
+    <button>Report fault</button>
+  </form>
+</main>
+</body>
+</html>

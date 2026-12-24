@@ -1,0 +1,29 @@
+import uuid
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.transformers.models import District, Transformer
+
+
+def get(session: Session, transformer_id: int) -> Transformer | None:
+    return session.get(Transformer, transformer_id)
+
+
+def get_by_token(session: Session, token: uuid.UUID) -> Transformer | None:
+    return session.scalar(select(Transformer).where(Transformer.qr_token == token))
+
+
+def get_district(session: Session, district_id: int) -> District | None:
+    return session.get(District, district_id)
+
+
+def list_page(
+    session: Session, district_id: int | None, limit: int, offset: int
+) -> tuple[list[Transformer], int]:
+    query = select(Transformer)
+    if district_id is not None:
+        query = query.where(Transformer.district_id == district_id)
+    total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = session.scalars(query.order_by(Transformer.id).limit(limit).offset(offset))
+    return list(rows), total

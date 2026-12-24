@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app.core.db import SessionDep
-from app.core.schemas import Limit
+from app.core.schemas import DbId, Limit
 from app.reports import service
 from app.reports.schemas import ReliabilityReport, WorstTransformer
 
@@ -15,7 +15,7 @@ To = Annotated[str, Query(alias="to", pattern=MONTH, examples=["2026-03"])]
 
 
 @router.get("/reliability")
-def reliability(session: SessionDep, district_id: int, from_: From, to: To) -> ReliabilityReport:
+def reliability(session: SessionDep, district_id: DbId, from_: From, to: To) -> ReliabilityReport:
     return service.reliability(session, district_id, service.Period(from_, to))
 
 

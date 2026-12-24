@@ -18,6 +18,10 @@ def get_district(session: Session, district_id: int) -> District | None:
     return session.get(District, district_id)
 
 
+def list_districts(session: Session) -> list[District]:
+    return list(session.scalars(select(District).order_by(District.name)))
+
+
 def list_page(
     session: Session, district_id: int | None, limit: int, offset: int
 ) -> tuple[list[Transformer], int]:

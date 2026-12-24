@@ -23,6 +23,7 @@ from sqlalchemy import text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.core.db import get_engine  # noqa: E402
+from app.field.router import access_code_throttle  # noqa: E402
 from app.main import api  # noqa: E402
 from app.models import District, Transformer  # noqa: E402
 
@@ -37,6 +38,7 @@ def migrated() -> None:
 
 @pytest.fixture(autouse=True)
 def clean(migrated) -> None:
+    access_code_throttle.succeed("testclient")
     with get_engine().begin() as connection:
         connection.execute(
             text(

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -9,6 +9,8 @@ from app.outages import repository
 from app.outages.models import Outage
 from app.outages.schemas import OutageCreate, OutageRestore
 from app.transformers import service as transformers
+
+MAX_REPORTING_DELAY = timedelta(hours=24)
 
 
 def start_outage(session: Session, data: OutageCreate) -> Outage:
@@ -23,6 +25,11 @@ def start_outage(session: Session, data: OutageCreate) -> Outage:
             raise NotFound(f"Fault {data.fault_id} not found")
         if fault.transformer_id != transformer.id:
             raise Conflict(f"Fault {fault.id} belongs to another transformer")
+        # opened_at is when the fault was REPORTED, so the power may well have gone out earlier.
+        if data.started_at < fault.opened_at - MAX_REPORTING_DELAY:
+            raise Invalid("The outage started long before its fault was reported")
+        if fault.closed_at is not None and data.started_at > fault.closed_at:
+            raise Invalid("The outage started after its fault was closed")
 
     outage = Outage(**data.model_dump())
     session.add(outage)

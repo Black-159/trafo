@@ -3,11 +3,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from app.core.schemas import LongText, Name, PastDatetime
+from app.core.schemas import DbId, LongText, Name, PastDatetime
 
 
 class MaintenanceCreate(BaseModel):
-    transformer_id: int
+    transformer_id: DbId
     kind: Literal["inspection", "oil_test", "cleaning", "part_replacement"]
     notes: LongText = ""
     performed_by: Name

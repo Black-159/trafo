@@ -3,13 +3,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from app.core.schemas import LongText, Name, PastDatetime, RequiredText
+from app.core.schemas import DbId, LongText, Name, PastDatetime, RequiredText
 
 FaultType = Literal["overheating", "oil_leak", "insulation", "fuse_blown", "mechanical", "other"]
 
 
 class FaultCreate(BaseModel):
-    transformer_id: int
+    transformer_id: DbId
     fault_type: FaultType
     description: LongText = ""
     reported_by: Name

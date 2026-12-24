@@ -4,6 +4,13 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 
 
+class DistrictOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
 class TransformerOut(BaseModel):
     """qr_token is left out on purpose: reads are public, the token is not."""
 

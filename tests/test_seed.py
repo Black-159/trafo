@@ -74,3 +74,17 @@ def test_new_rows_can_be_added_after_seeding(client, session, data):
     response = client.post("/api/faults", json=body, headers=KEY)
     assert response.status_code == 201
     assert response.json()["id"] == len(data.faults) + 1
+
+
+def test_power_never_returns_while_a_crew_is_on_site(data):
+    visits = {}
+    for visit in data.visits:
+        visits.setdefault(visit["transformer_id"], []).append(visit)
+    checked = 0
+    for outage in data.outages:
+        back = outage["restored_at"]
+        for visit in visits.get(outage["transformer_id"], []) if back else []:
+            assert not visit["arrived_at"] <= back < visit["cleared_at"]
+            checked += 1
+    assert checked > 100
+    assert {visit["outcome"] for visit in data.visits} == {"repaired", "not_repaired", "unsafe"}

@@ -13,3 +13,7 @@ def svg(url: str) -> bytes:
     buffer = io.BytesIO()
     segno.make(url, error="m").save(buffer, kind="svg", scale=8, light="white")
     return buffer.getvalue()
+
+
+def data_uri(url: str) -> str:
+    return segno.make(url, error="m").svg_data_uri(scale=5, light="white")

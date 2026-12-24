@@ -1,63 +1,85 @@
-"""The mobile page a technician sees after scanning the QR code on a transformer."""
+"""The mobile page a technician sees after scanning the QR code on a transformer.
+
+It shows what SCADA last reported and what went wrong here before, and it sends signals to the
+SCADA operator. It cannot close a fault or restore power.
+"""
 
 import uuid
-from datetime import datetime
-from pathlib import Path
-from typing import Annotated, get_args
-from zoneinfo import ZoneInfo
+from collections.abc import Callable
+from typing import Annotated
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
+from fastapi.responses import RedirectResponse, Response
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.core.db import SessionDep
-from app.core.errors import Conflict
-from app.core.security import matches
-from app.core.throttle import FailureThrottle
-from app.faults import repository as faults
-from app.faults import service as fault_service
-from app.faults.schemas import FaultCreate, FaultType
+from app.core.errors import DomainError
+from app.faults import service as faults
+from app.faults.schemas import FaultCreate
+from app.field import page as field_page
 from app.transformers import service as transformers
 from app.transformers.models import Transformer
+from app.visits import service as visits
+from app.visits.schemas import Clearance
+from app.web import flash, sign_in
+from app.web.render import explain, render
+from app.web.sign_in import FIELD
 
 router = APIRouter(prefix="/t", include_in_schema=False)
-templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
-ISTANBUL = ZoneInfo("Europe/Istanbul")
-access_code_throttle = FailureThrottle(limit=10, window_seconds=15 * 60)
+Text = Annotated[str, Form()]
+DONE = {
+    "fault": "Fault reported. The SCADA operator can see it.",
+    "arrive": "The SCADA operator can see that you are on site.",
+    "clear": "Signal sent. The SCADA operator closes the fault and restores power.",
+}
 
 
-def _local_time(value: datetime) -> str:
-    return value.astimezone(ISTANBUL).strftime("%d %b %Y %H:%M")
+def _ask_code(
+    request: Request, transformer: Transformer, status: int = 200, error: str | None = None
+) -> Response:
+    return render(
+        request, "field_sign_in.html", {"transformer": transformer, "error": error}, status
+    )
 
 
-templates.env.filters["local_time"] = _local_time
-
-
-def _page(
-    request: Request,
-    session: Session,
-    transformer: Transformer,
-    status_code: int = 200,
-    error: str | None = None,
-    form: dict[str, str] | None = None,
-) -> HTMLResponse:
-    context = {
-        "transformer": transformer,
-        "open_faults": faults.list_page(session, "open", transformer.id, 20, 0)[0],
-        "fault_types": get_args(FaultType),
-        "saved": request.query_params.get("saved") == "1" and error is None,
-        "error": error,
-        "form": form or {},
-    }
-    return templates.TemplateResponse(request, "transformer.html", context, status_code=status_code)
+def _show(
+    request: Request, session: Session, transformer: Transformer, name: str,
+    status: int = 200, **extra: object,
+) -> Response:  # fmt: skip
+    context = field_page.build(session, transformer, name) | extra
+    return render(request, "field_transformer.html", context, status)
 
 
 @router.get("/{token}")
-def show(token: uuid.UUID, request: Request, session: SessionDep) -> HTMLResponse:
-    return _page(request, session, transformers.get_by_token(session, token))
+def show(token: uuid.UUID, request: Request, session: SessionDep) -> Response:
+    transformer = transformers.get_by_token(session, token)
+    name = sign_in.who(request, FIELD)
+    if name is None:
+        return _ask_code(request, transformer)
+    page = _show(request, session, transformer, name, message=flash.read(request, DONE))
+    return flash.drop(page, FIELD.path)
+
+
+@router.post("/{token}/sign-in")
+def enter(
+    token: uuid.UUID, request: Request, session: SessionDep, name: Text = "", code: Text = ""
+) -> Response:
+    transformer = transformers.get_by_token(session, token)
+    try:
+        name = sign_in.check(request, FIELD, name, code)
+    except DomainError as error:
+        return _ask_code(request, transformer, error.status_code, error.message)
+    response = RedirectResponse(f"/t/{token}", status_code=303)
+    sign_in.remember(response, FIELD, name)
+    return response
+
+
+@router.post("/{token}/change-name")
+def change_name(token: uuid.UUID) -> Response:
+    response = RedirectResponse(f"/t/{token}", status_code=303)
+    sign_in.forget(response, FIELD)
+    return response
 
 
 @router.post("/{token}/faults")
@@ -65,27 +87,69 @@ def report_fault(
     token: uuid.UUID,
     request: Request,
     session: SessionDep,
-    access_code: Annotated[str, Form()] = "",
-    fault_type: Annotated[str, Form()] = "",
-    reported_by: Annotated[str, Form()] = "",
-    description: Annotated[str, Form()] = "",
-):
-    transformer = transformers.get_by_token(session, token)
-    # Handed back on error so nothing has to be typed twice. The code is not.
-    form = {"fault_type": fault_type, "reported_by": reported_by, "description": description}
+    fault_type: Text = "",
+    description: Text = "",
+) -> Response:
+    def action(transformer: Transformer, name: str) -> None:
+        data = FaultCreate(
+            transformer_id=transformer.id,
+            fault_type=fault_type,
+            description=description,
+            reported_by=name,
+        )
+        faults.open_fault(session, data)
 
-    client = request.client.host if request.client else "unknown"
-    if not access_code_throttle.start(client):
-        message = "Too many wrong access codes. Try again in 15 minutes."
-        return _page(request, session, transformer, 429, message, form)
-    if not matches(access_code, get_settings().field_access_code):
-        return _page(request, session, transformer, 401, "Wrong access code.", form)
-    access_code_throttle.succeed(client)
+    typed = {"fault_type": fault_type, "description": description}
+    return _submit(request, session, token, "fault", action, typed)
+
+
+@router.post("/{token}/arrive")
+def arrive(token: uuid.UUID, request: Request, session: SessionDep) -> Response:
+    def action(transformer: Transformer, name: str) -> None:
+        visits.arrive(session, transformer.id, name)
+
+    return _submit(request, session, token, "arrive", action)
+
+
+@router.post("/{token}/clear")
+def clear(
+    token: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+    outcome: Text = "",
+    note: Text = "",
+    everyone_clear: Text = "",
+) -> Response:
+    def action(transformer: Transformer, name: str) -> None:
+        data = Clearance(outcome=outcome, note=note, everyone_clear=everyone_clear)
+        visits.clear(session, transformer.id, name, data)
+
+    typed = {"outcome": outcome, "note": note}
+    return _submit(request, session, token, "clear", action, typed)
+
+
+def _submit(
+    request: Request,
+    session: Session,
+    token: uuid.UUID,
+    done: str,
+    action: Callable[[Transformer, str], None],
+    typed: dict[str, str] | None = None,
+) -> Response:
+    """Runs the action for the signed-in person. Errors come back on the same page."""
+    transformer = transformers.get_by_token(session, token)
+    name = sign_in.who(request, FIELD)
+    if name is None:
+        return _ask_code(request, transformer, 401, "Sign in again. Nothing was sent.")
     try:
-        fault_service.open_fault(session, FaultCreate(transformer_id=transformer.id, **form))
-    except ValidationError:
-        return _page(request, session, transformer, 422, "Check the form fields.", form)
-    except Conflict as error:
-        return _page(request, session, transformer, error.status_code, error.message, form)
-    # Redirect after POST: refreshing the page does not send the form again.
-    return RedirectResponse(f"/t/{token}?saved=1", status_code=303)
+        action(transformer, name)
+    except ValidationError as error:
+        status, message = 422, explain(error)
+    except DomainError as error:
+        status, message = error.status_code, error.message
+    else:
+        return flash.redirect(f"/t/{token}", FIELD.path, done)
+    # What was typed goes back into the form that failed, so nothing has to be typed twice.
+    return _show(
+        request, session, transformer, name, status, error=message, form={done: typed or {}}
+    )

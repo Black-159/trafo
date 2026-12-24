@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% set s = situation %}
+{% set scada = s.scada %}
+{% set url = "/control-room/" ~ s.transformer_id %}
+{% block title %}{{ s.code }} · Control room{% endblock %}
+{% block style %}{% include "_stages.css" %}
+  li form { margin-top: .8rem; }
+  summary { min-height: 2.75rem; padding: .55rem 0; color: var(--accent); font-weight: 600; cursor: pointer; }
+  .qr { display: block; width: 11rem; height: auto; margin-bottom: .75rem; }
+{% endblock %}
+{% block header %}
+  <p style="margin:0 0 .5rem"><a href="/control-room">Control room</a></p>
+  <h1>{{ s.code }}</h1>
+  <p><span class="stage {{ labels[s.stage][1] }}">{{ labels[s.stage][0] }}</span></p>
+{% endblock %}
+{% block content %}
+  {% if s.stage == "live_with_crew" %}
+  <p class="note urgent">SCADA last showed power here and somebody is on site. Call the crew.</p>
+  {% endif %}
+
+  {% if scada and scada.alarm %}<p class="note urgent">SCADA alarm: {{ scada.alarm | words | lower }}</p>{% endif %}
+
+  <h2>SCADA</h2>
+  {% include "_scada.html" %}
+
+  <h2>Crew</h2>
+  {% if s.last_signal %}
+  <p class="note {{ 'urgent' if s.last_signal.outcome == 'unsafe' else 'ok' if s.last_signal.outcome == 'repaired' else 'earlier' }}">
+    {{ s.last_signal.technician }}: {{ s.last_signal.outcome | words }}{% if s.last_signal.note %}. {{ s.last_signal.note }}{% endif %}
+    ({{ s.last_signal.cleared_at | local_time }}{% if s.last_signal.cleared_by != s.last_signal.technician %}, marked by {{ s.last_signal.cleared_by }}{% endif %})</p>
+  {% endif %}
+  {% if s.people_on_site %}
+  <ul>
+    {% for visit in s.people_on_site %}
+    <li>{{ visit.technician }}<small>on site since {{ visit.arrived_at | local_time }}</small>
+      <details>
+        <summary>Mark {{ visit.technician }} as clear yourself</summary>
+        <form method="post" action="{{ url }}/visits/{{ visit.id }}/clear">
+          <label>Result
+            <select name="outcome" required>
+              <option value="">Choose</option>
+              {% for outcome in outcomes %}<option value="{{ outcome }}">{{ outcome | words }}</option>{% endfor %}
+            </select></label>
+          <label>How did you confirm that everyone is clear?
+            <textarea name="note" rows="2" required maxlength="2000"></textarea></label>
+          <button>Mark {{ visit.technician }} as clear</button>
+        </form>
+      </details></li>
+    {% endfor %}
+  </ul>
+  {% elif not s.last_signal %}<p class="empty">Nobody is on site.</p>{% endif %}
+
+  <h2>Open faults</h2>
+  {% if s.open_faults %}
+  <ul>
+    {% for fault in s.open_faults %}
+    <li>{{ fault.fault_type | words }}
+      {% if fault.description %}<div>{{ fault.description }}</div>{% endif %}
+      <small>{{ fault.opened_at | local_time }}, {{ fault.reported_by }}</small>
+      <form method="post" action="{{ url }}/faults/{{ fault.id }}/close">
+        <label>What was done?
+          <input name="resolution" required maxlength="2000" value="{{ s.last_signal.note if s.last_signal and s.last_signal.outcome == 'repaired' }}"></label>
+        <button>Close fault</button>
+      </form></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">No open faults.</p>{% endif %}
+
+  <h2>Power</h2>
+  {% if s.ongoing_outage %}
+  <p class="facts">Out since {{ s.ongoing_outage.started_at | local_time }}, {{ s.ongoing_outage.affected_customers }} customers affected.</p>
+  {% if s.people_on_site %}
+  <p class="note earlier">Blocked until everyone is clear: {{ s.people_on_site | map(attribute="technician") | join(", ") }}.</p>
+  {% else %}
+  <form method="post" action="{{ url }}/restore/{{ s.ongoing_outage.id }}">
+    {% if s.last_signal and s.last_signal.outcome == "unsafe" %}
+    <label class="check"><input type="checkbox" name="unsafe_acknowledged" value="yes" required>
+      <span>The crew marked this site unsafe. I have checked it and power can return.</span></label>
+    {% endif %}
+    <button>Restore power</button>
+  </form>
+  {% endif %}
+  {% else %}
+  <details>
+    <summary>Cut power</summary>
+    <form method="post" action="{{ url }}/cut">
+      <p>{{ transformer.customer_count }} customers lose power.</p>
+      <button class="danger">Cut power now</button>
+    </form>
+  </details>
+  {% endif %}
+
+  <h2>QR code</h2>
+  <img class="qr" src="{{ qr_image }}" alt="QR code of {{ s.code }}">
+  <a href="{{ field_url }}" target="_blank" rel="noopener">Open the field page</a>
+{% endblock %}

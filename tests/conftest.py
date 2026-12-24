@@ -23,9 +23,9 @@ from sqlalchemy import text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.core.db import get_engine  # noqa: E402
-from app.field.router import access_code_throttle  # noqa: E402
 from app.main import api  # noqa: E402
 from app.models import District, Transformer  # noqa: E402
+from app.web import sign_in  # noqa: E402
 
 KEY = {"X-API-Key": "test-api-key"}
 ROOT = Path(__file__).parent.parent
@@ -38,11 +38,13 @@ def migrated() -> None:
 
 @pytest.fixture(autouse=True)
 def clean(migrated) -> None:
-    access_code_throttle.succeed("testclient")
+    for area in (sign_in.FIELD, sign_in.CONTROL_ROOM):
+        sign_in.throttle.succeed(f"{area.cookie}:testclient")
     with get_engine().begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE maintenance_logs, outages, faults, transformers, "
+                "TRUNCATE site_visits, scada_states, maintenance_logs, outages, faults, "
+                "transformers, "
                 "district_customer_counts, districts RESTART IDENTITY"
             )
         )
@@ -56,7 +58,7 @@ def session():
 
 @pytest.fixture
 def client():
-    with TestClient(api) as test_client:
+    with TestClient(api, base_url="https://testserver") as test_client:
         yield test_client
 
 
@@ -79,6 +81,24 @@ def grid(session) -> list[Transformer]:
     session.add_all(rows)
     session.commit()
     return rows
+
+
+@pytest.fixture
+def crew(client, grid):
+    """A technician's phone, signed in as Ada at DEMO-0001, and the address of that page."""
+    url = f"/t/{grid[0].qr_token}"
+    page = client.post(f"{url}/sign-in", data={"name": "Ada", "code": "field-1234"})
+    assert page.status_code == 200
+    return client, url
+
+
+@pytest.fixture
+def operator(grid):
+    """The operator's browser."""
+    with TestClient(api, base_url="https://testserver") as browser:
+        form = {"name": "Olcay", "code": "test-api-key"}
+        assert browser.post("/control-room/sign-in", data=form).status_code == 200
+        yield browser
 
 
 @pytest.fixture

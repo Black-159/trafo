@@ -41,15 +41,16 @@ def test_ids_out_of_range(client, bad_id):
     assert linked.status_code == 422
 
 
-def test_text_postgres_cannot_store(client, grid):
+def test_text_postgres_cannot_store(crew):
+    client, url = crew
     for field in ("description", "reported_by"):
         body = FAULT | {field: "a\x00b"}
         assert client.post("/api/faults", json=body, headers=KEY).status_code == 422
     raw = '{"transformer_id":1,"fault_type":"other","reported_by":"\\ud800"}'
     headers = KEY | {"Content-Type": "application/json"}
     assert client.post("/api/faults", content=raw, headers=headers).status_code == 422
-    form = {"access_code": "field-1234", "fault_type": "other", "reported_by": "a\x00b"}
-    assert client.post(f"/t/{grid[0].qr_token}/faults", data=form).status_code == 422
+    form = {"fault_type": "other", "description": "a\x00b"}
+    assert client.post(f"{url}/faults", data=form).status_code == 422
 
 
 def test_absurdly_old_date(client, grid):
@@ -89,17 +90,6 @@ def test_new_lists(client, metrics_fixture):
     client.post("/api/maintenance", json=log, headers=KEY)
     assert client.get("/api/maintenance", params={"transformer_id": 1}).json()["total"] == 1
     assert client.get("/api/maintenance", params={"transformer_id": 2}).json()["total"] == 0
-
-
-def test_access_code_guessing_is_stopped(client, grid):
-    url = f"/t/{grid[0].qr_token}/faults"
-    form = {"fault_type": "other", "reported_by": "x"}
-    codes = [client.post(url, data=form | {"access_code": f"{i}"}).status_code for i in range(12)]
-    assert codes == [401] * 10 + [429] * 2
-    # Even the right code has to wait, otherwise guessing could go on.
-    assert client.post(url, data=form | {"access_code": "field-1234"}).status_code == 429
-    assert client.get(f"/t/{grid[0].qr_token}").status_code == 200
-    assert client.get("/api/faults").json()["total"] == 0
 
 
 def test_throttle_window_and_reset():

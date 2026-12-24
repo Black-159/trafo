@@ -21,8 +21,16 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest
+
+  # Follows the README on a clean machine.
   image:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: docker build .
+      - run: cp .env.example .env
+      - run: docker compose up --build --wait
+      - run: docker compose exec -T api python -m scripts.seed
+      - run: docker compose exec -T api python -m scripts.simulate_scada --once
+      - run: curl --fail --silent --show-error localhost:8000/control-room | grep "Control room"
+      - if: failure()
+        run: docker compose logs

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Control room{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="10">{% endblock %}
+{% block width %}wide{% endblock %}
+{% block style %}{% include "_stages.css" %}
+  table { width: 100%; margin-top: 1.5rem; border-collapse: collapse; }
+  th, td { padding: .8rem 1rem .8rem 0; text-align: left; vertical-align: top; overflow-wrap: break-word; }
+  th { padding-bottom: .4rem; color: var(--muted); font-size: .9rem; }
+  td { border-top: 1px solid var(--line); }
+  td small { display: block; }
+  .alarm { color: var(--red); font-weight: 600; }
+  .crew { min-width: 11rem; overflow-wrap: anywhere; }
+  td:first-child, td:last-child { white-space: nowrap; }
+  @media (max-width: 44rem) {
+    thead { display: none; }
+    tr { display: block; padding: .8rem 0; border-top: 1px solid var(--line); }
+    td { display: block; padding: .15rem 0; border: 0; }
+  }
+{% endblock %}
+{% block header %}
+  <h1>Control room</h1>
+  <p class="facts">Transformers with a crew on site, an open fault or no power. Updates every 10 seconds.</p>
+{% endblock %}
+{% block content %}
+  {% if situations %}
+  <table>
+    <thead><tr><th>Transformer</th><th>Status</th><th>Crew</th><th>Open faults</th><th>SCADA</th></tr></thead>
+    <tbody>
+    {% for s in situations %}
+      <tr>
+        <td><a href="/control-room/{{ s.transformer_id }}"><strong>{{ s.code }}</strong></a>
+          {% if s.ongoing_outage %}<small>Out since {{ s.ongoing_outage.started_at | local_time }}</small>{% endif %}</td>
+        <td><span class="stage {{ labels[s.stage][1] }}">{{ labels[s.stage][0] }}</span></td>
+        <td class="crew">{% if s.people_on_site %}{{ s.people_on_site | map(attribute="technician") | join(", ") }}{% endif %}
+          {% if s.last_signal %}<small>{{ s.last_signal.technician }}, {{ s.last_signal.cleared_at | age }}{% if s.last_signal.note %}: {{ s.last_signal.note }}{% endif %}</small>{% endif %}</td>
+        <td>{% for fault in s.open_faults %}{{ fault.fault_type | words }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+        <td>{% if not s.scada %}No data{% elif s.scada.is_stale %}Old data<small>{{ s.scada.measured_at | age }}</small>
+          {% else %}{{ "Energized" if s.scada.energized else "No power" }}<small>{{ s.scada.measured_at | age }}</small>{% endif %}
+          {% if s.scada and s.scada.alarm %}<small class="alarm">{{ s.scada.alarm | words }}</small>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="note ok">Nothing needs attention.</p>{% endif %}
+
+  <form class="who" method="post" action="/control-room/sign-out">
+    <span>Signed in as {{ name }}</span>
+    <button class="quiet">Sign out</button>
+  </form>
+{% endblock %}

@@ -39,7 +39,8 @@ def test_ongoing_outage_blocks_later_ones_until_restored(client, grid):
 
 def test_fault_link_rules(client, grid):
     fault = {"transformer_id": 1, "fault_type": "other", "reported_by": "x"}
-    client.post("/api/faults", json=fault, headers=KEY)
+    opened = {"opened_at": OUTAGE["started_at"]}
+    client.post("/api/faults", json=fault | opened, headers=KEY)
     assert post(client, fault_id=1, is_planned=True).status_code == 422
     assert post(client, fault_id=1, transformer_id=2).status_code == 409
     assert post(client, fault_id=99).status_code == 404

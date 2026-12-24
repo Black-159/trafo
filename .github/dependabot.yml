@@ -3,8 +3,17 @@ updates:
   - package-ecosystem: pip
     directory: "/"
     schedule:
-      interval: weekly
+      interval: monthly
+    # Only touch a range when it blocks the new version.
+    versioning-strategy: increase-if-necessary
+    # One pull request for all, so updates cannot conflict with each other.
+    groups:
+      python:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

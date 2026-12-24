@@ -75,7 +75,7 @@ The tests run on a real PostgreSQL. Metric tests compare the API with hand-calcu
 
 ## Limits
 
-One shared API key, no user accounts. The field page has no rate limiting, so put it behind a proxy that has it before exposing it publicly. The failure rates in the seed data are assumptions, not measurements.
+One shared API key, no user accounts. Wrong access codes are limited to 10 per address in 15 minutes, counted in memory: run one worker, or add a limit at the proxy. Behind a proxy, set uvicorn's `--forwarded-allow-ips` so that it sees the real addresses. The failure rates in the seed data are assumptions, not measurements.
 
 ## Türkçe özet
 

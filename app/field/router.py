@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.core.db import SessionDep
 from app.core.errors import Conflict
 from app.core.security import matches
+from app.core.throttle import FailureThrottle
 from app.faults import repository as faults
 from app.faults import service as fault_service
 from app.faults.schemas import FaultCreate, FaultType
@@ -25,6 +26,7 @@ from app.transformers.models import Transformer
 router = APIRouter(prefix="/t", include_in_schema=False)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 ISTANBUL = ZoneInfo("Europe/Istanbul")
+access_code_throttle = FailureThrottle(limit=10, window_seconds=15 * 60)
 
 
 def _local_time(value: datetime) -> str:
@@ -72,8 +74,13 @@ def report_fault(
     # Handed back on error so nothing has to be typed twice. The code is not.
     form = {"fault_type": fault_type, "reported_by": reported_by, "description": description}
 
+    client = request.client.host if request.client else "unknown"
+    if not access_code_throttle.start(client):
+        message = "Too many wrong access codes. Try again in 15 minutes."
+        return _page(request, session, transformer, 429, message, form)
     if not matches(access_code, get_settings().field_access_code):
         return _page(request, session, transformer, 401, "Wrong access code.", form)
+    access_code_throttle.succeed(client)
     try:
         fault_service.open_fault(session, FaultCreate(transformer_id=transformer.id, **form))
     except ValidationError:

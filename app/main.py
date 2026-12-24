@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -16,6 +17,7 @@ from app.field.router import router as field_router
 from app.maintenance.router import router as maintenance_router
 from app.outages.router import router as outages_router
 from app.reports.router import router as reports_router
+from app.transformers.router import districts_router
 from app.transformers.router import router as transformers_router
 
 logger = logging.getLogger(__name__)
@@ -41,6 +43,13 @@ def handle_domain_error(_: Request, error: DomainError) -> JSONResponse:
     return JSONResponse({"detail": error.message, **error.extra}, status_code=error.status_code)
 
 
+@api.exception_handler(RequestValidationError)
+def handle_validation_error(_: Request, error: RequestValidationError) -> JSONResponse:
+    # The default handler echoes the input, which crashes on text that is not valid Unicode.
+    detail = [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in error.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
+
+
 @api.get("/health", tags=["health"])
 def health() -> JSONResponse:
     try:
@@ -53,6 +62,7 @@ def health() -> JSONResponse:
 
 
 for router in (
+    districts_router,
     transformers_router,
     faults_router,
     outages_router,

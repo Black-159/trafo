@@ -3,12 +3,12 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.core.schemas import PastDatetime
+from app.core.schemas import DbId, PastDatetime
 
 
 class OutageCreate(BaseModel):
-    transformer_id: int
-    fault_id: int | None = None
+    transformer_id: DbId
+    fault_id: DbId | None = None
     is_planned: bool
     started_at: PastDatetime
     restored_at: PastDatetime | None = None

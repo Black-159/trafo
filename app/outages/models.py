@@ -8,6 +8,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Identity,
     Index,
+    Text,
     func,
 )
 from sqlalchemy.dialects.postgresql import ExcludeConstraint
@@ -27,6 +28,7 @@ class Outage(Base):
     is_planned: Mapped[bool]
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     restored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    restored_by: Mapped[str | None] = mapped_column(Text)
     affected_customers: Mapped[int]
 
     __table_args__ = (
@@ -35,6 +37,9 @@ class Outage(Base):
         ),
         CheckConstraint("affected_customers > 0"),
         CheckConstraint("restored_at > started_at", name="restored_after_started"),
+        CheckConstraint(
+            "restored_by IS NULL OR restored_at IS NOT NULL", name="restored_by_needs_time"
+        ),
         CheckConstraint("NOT (is_planned AND fault_id IS NOT NULL)", name="planned_has_no_fault"),
         ExcludeConstraint(
             (transformer_id, "="),

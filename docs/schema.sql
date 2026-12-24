@@ -61,10 +61,12 @@ CREATE TABLE outages (
     is_planned          BOOLEAN     NOT NULL,
     started_at          TIMESTAMPTZ NOT NULL,
     restored_at         TIMESTAMPTZ,                           -- NULL = still out
+    restored_by         TEXT,                                  -- the SCADA operator
     affected_customers  INTEGER     NOT NULL CHECK (affected_customers > 0),
     -- An outage cannot point at another transformer's fault.
     FOREIGN KEY (fault_id, transformer_id) REFERENCES faults (id, transformer_id),
     CONSTRAINT restored_after_started CHECK (restored_at > started_at),
+    CONSTRAINT restored_by_needs_time CHECK (restored_by IS NULL OR restored_at IS NOT NULL),
     CONSTRAINT planned_has_no_fault CHECK (NOT (is_planned AND fault_id IS NOT NULL)),
     -- Two outages of one transformer cannot overlap in time.
     CONSTRAINT no_overlapping_outages EXCLUDE USING gist (
@@ -83,3 +85,34 @@ CREATE TABLE maintenance_logs (
     performed_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX ix_maintenance_transformer ON maintenance_logs (transformer_id, performed_at DESC);
+
+-- A person at the transformer. While cleared_at is NULL, the API refuses to record that
+-- power was restored. cleared_by is the technician, or the operator who signed them out.
+CREATE TABLE site_visits (
+    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    transformer_id  BIGINT      NOT NULL REFERENCES transformers (id),
+    technician      TEXT        NOT NULL,
+    arrived_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    cleared_at      TIMESTAMPTZ,                               -- NULL = still on site
+    cleared_by      TEXT,
+    outcome         TEXT        CHECK (outcome IN ('repaired', 'not_repaired', 'unsafe')),
+    note            TEXT        NOT NULL DEFAULT '',
+    CONSTRAINT cleared_after_arrived CHECK (cleared_at >= arrived_at),
+    CONSTRAINT clear_fields_together CHECK (
+        (cleared_at IS NULL AND cleared_by IS NULL AND outcome IS NULL) OR
+        (cleared_at IS NOT NULL AND cleared_by IS NOT NULL AND outcome IS NOT NULL))
+);
+CREATE UNIQUE INDEX uq_site_visits_one_open_per_technician
+    ON site_visits (transformer_id, lower(technician)) WHERE cleared_at IS NULL;
+CREATE INDEX ix_site_visits_transformer ON site_visits (transformer_id, arrived_at DESC);
+
+-- Last SCADA reading per transformer. measured_at decides whether it can still be trusted.
+CREATE TABLE scada_states (
+    transformer_id     BIGINT PRIMARY KEY REFERENCES transformers (id),
+    energized          BOOLEAN     NOT NULL,
+    breaker            TEXT        NOT NULL CHECK (breaker IN ('open', 'closed')),
+    oil_temperature_c  NUMERIC(5, 1),
+    alarm              TEXT        CHECK (alarm IN
+                         ('overload', 'high_temperature', 'gas_relay', 'earth_fault')),
+    measured_at        TIMESTAMPTZ NOT NULL
+);

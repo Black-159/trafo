@@ -10,6 +10,13 @@ def get(session: Session, transformer_id: int) -> Transformer | None:
     return session.get(Transformer, transformer_id)
 
 
+def lock(session: Session, transformer_id: int) -> None:
+    """Makes others who lock the same transformer wait until this transaction ends."""
+    session.execute(
+        select(Transformer.id).where(Transformer.id == transformer_id).with_for_update()
+    )
+
+
 def get_by_token(session: Session, token: uuid.UUID) -> Transformer | None:
     return session.scalar(select(Transformer).where(Transformer.qr_token == token))
 

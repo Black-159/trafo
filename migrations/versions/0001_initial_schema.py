@@ -1,4 +1,4 @@
-"""Initial schema. docs/schema.sql is the commented version; a test keeps the two equal."""
+"""Initial schema. docs/schema.sql documents the result of all migrations; a test compares them."""
 
 from alembic import op
 

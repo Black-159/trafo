@@ -3,7 +3,7 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.core.schemas import DbId, PastDatetime
+from app.core.schemas import DbId, Name, PastDatetime
 
 
 class OutageCreate(BaseModel):
@@ -25,6 +25,9 @@ class OutageCreate(BaseModel):
 
 class OutageRestore(BaseModel):
     restored_at: PastDatetime | None = None
+    restored_by: Name | None = None
+    # Needed when the last crew marked the site unsafe.
+    unsafe_acknowledged: bool = False
 
 
 class OutageOut(BaseModel):
@@ -36,4 +39,5 @@ class OutageOut(BaseModel):
     is_planned: bool
     started_at: datetime
     restored_at: datetime | None
+    restored_by: str | None
     affected_customers: int

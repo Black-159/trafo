@@ -12,22 +12,22 @@ import sys
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.db import get_engine
+from app.core.localtime import ISTANBUL
 from app.models import (
     District,
     DistrictCustomerCount,
     Fault,
     MaintenanceLog,
     Outage,
+    SiteVisit,
     Transformer,
 )
 
-ISTANBUL = ZoneInfo("Europe/Istanbul")
 MONTHS = [date(2024 + (11 + i) // 12, (11 + i) % 12 + 1, 1) for i in range(24)]  # 2024-12..2026-11
 DISTRICTS = ["Alfa", "Beta", "Gama", "Delta", "Epsilon", "Zeta"]
 TRANSFORMER_COUNT = 300
@@ -43,6 +43,10 @@ RESOLUTIONS = {
     "other": "Inspected and cleared",
 }
 MAINTENANCE_KINDS = ["inspection", "oil_test", "cleaning", "part_replacement"]
+FAILED_VISITS = {
+    "not_repaired": ["Waiting for a spare part", "Access road was blocked"],
+    "unsafe": ["Earthing cable is damaged", "Cover is loose, live parts can be reached"],
+}
 
 
 @dataclass
@@ -55,6 +59,7 @@ class Dataset:
     faults: list[dict] = field(default_factory=list)
     outages: list[dict] = field(default_factory=list)
     maintenance: list[dict] = field(default_factory=list)
+    visits: list[dict] = field(default_factory=list)
     troubled_ids: set[int] = field(default_factory=set)
     skipped: int = 0
 
@@ -103,6 +108,7 @@ def generate(seed: int) -> Dataset:
     for transformer in data.transformers:
         _add_history(rng, data, transformer)
     _add_open_records(rng, data)
+    _add_visits(random.Random(f"visits-{seed}"), data)
     return data
 
 
@@ -208,6 +214,37 @@ def _add_open_records(rng: random.Random, data: Dataset) -> None:
             _add_outage(rng, data, transformer, fault_id, False, opened, None)
 
 
+def _add_visits(rng: random.Random, data: Dataset) -> None:
+    """A crew for every repaired outage. Everyone leaves before the power returns."""
+    faults = {fault["id"]: fault for fault in data.faults}
+    for outage in data.outages:
+        fault = faults.get(outage["fault_id"])
+        if fault is None or outage["restored_at"] is None:
+            continue
+        start, length = outage["started_at"], outage["restored_at"] - outage["started_at"]
+        failed = rng.choices([None, "not_repaired", "unsafe"], [90, 6, 4])[0]
+        if failed:
+            note = rng.choice(FAILED_VISITS[failed])
+            data.visits.append(
+                _visit(fault, start + length * 0.2, start + length * 0.4, failed, note)
+            )
+        data.visits.append(
+            _visit(fault, start + length * 0.5, start + length * 0.9, "repaired", "")
+        )
+
+
+def _visit(fault: dict, arrived: datetime, cleared: datetime, outcome: str, note: str) -> dict:
+    return {
+        "transformer_id": fault["transformer_id"],
+        "technician": fault["reported_by"],
+        "arrived_at": arrived,
+        "cleared_at": cleared,
+        "cleared_by": fault["reported_by"],
+        "outcome": outcome,
+        "note": note,
+    }
+
+
 def load(session: Session, data: Dataset) -> None:
     for model, rows in (
         (District, data.districts),
@@ -216,6 +253,7 @@ def load(session: Session, data: Dataset) -> None:
         (Fault, data.faults),
         (Outage, data.outages),
         (MaintenanceLog, data.maintenance),
+        (SiteVisit, data.visits),
     ):
         # The id columns are GENERATED ALWAYS, so explicit ids need an override, and the
         # sequence then has to be moved past them.
@@ -244,7 +282,8 @@ def main() -> None:
         if args.reset:
             session.execute(
                 text(
-                    "TRUNCATE maintenance_logs, outages, faults, transformers, "
+                    "TRUNCATE site_visits, scada_states, maintenance_logs, outages, faults, "
+                    "transformers, "
                     "district_customer_counts, districts RESTART IDENTITY"
                 )
             )
@@ -254,6 +293,7 @@ def main() -> None:
     print(
         f"{len(data.transformers)} transformers, {len(data.faults)} faults, "
         f"{len(data.outages)} outages, {len(data.maintenance)} maintenance logs, "
+        f"{len(data.visits)} site visits, "
         f"{data.skipped} overlapping outages skipped"
     )
 

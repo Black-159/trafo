@@ -1,0 +1,91 @@
+{% extends "field_base.html" %}
+{% block content %}
+{% set url = "/t/" ~ transformer.qr_token %}
+{% set clear_form = (form or {}).get("clear", {}) %}
+{% set fault_form = (form or {}).get("fault", {}) %}
+
+  {% for text in urgent %}<p class="note urgent">{{ text }}</p>{% endfor %}
+
+  <h2>SCADA</h2>
+  {% include "_scada.html" %}
+
+  {% if earlier %}
+  <h2>Be careful here</h2>
+  {% for text in earlier %}<p class="note earlier">{{ text }}</p>{% endfor %}
+  {% endif %}
+
+  {% if my_visit %}
+  <h2>Work finished</h2>
+  <p class="facts">On site since {{ my_visit.arrived_at | local_time }} as {{ my_visit.technician }}. Not you? Change the name at the bottom of this page.</p>
+  <form method="post" action="{{ url }}/clear">
+    <label>Result
+      <select name="outcome" required>
+        <option value="">Choose</option>
+        {% for outcome in outcomes %}
+        <option value="{{ outcome }}" {% if clear_form.outcome == outcome %}selected{% endif %}>{{ outcome | words }}</option>
+        {% endfor %}
+      </select></label>
+    <label>What did you do or see?
+      <textarea name="note" rows="3" maxlength="2000">{{ clear_form.note }}</textarea></label>
+    <label class="check"><input type="checkbox" name="everyone_clear" value="yes" required>
+      <span>I am clear and so is everyone working with me. Tools and earthing are removed.</span></label>
+    <button>Send signal to the operator</button>
+  </form>
+  {% else %}
+  <h2>Starting work?</h2>
+  <form method="post" action="{{ url }}/arrive">
+    <button>I am on site</button>
+  </form>
+  <p class="facts">The operator cannot restore power while you are on site.</p>
+  {% endif %}
+
+  <h2>On site now</h2>
+  {% if on_site %}
+  <ul>
+    {% for visit in on_site %}
+    <li>{{ visit.technician }}<small>since {{ visit.arrived_at | local_time }}</small></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">Nobody is on site.</p>{% endif %}
+
+  <h2>Open faults</h2>
+  {% if open_faults %}
+  <ul>
+    {% for fault in open_faults %}
+    <li>{{ fault.fault_type | words }}
+      {% if fault.description %}<div>{{ fault.description }}</div>{% endif %}
+      <small>{{ fault.opened_at | local_time }}, {{ fault.reported_by }}</small></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">No open faults on this transformer.</p>{% endif %}
+
+  <h2>What happened before</h2>
+  {% if events %}
+  <ul>
+    {% for event in events %}
+    <li>{{ event.title }}
+      {% if event.text %}<div>{{ event.text }}</div>{% endif %}
+      <small>{{ event.at | local_time }}</small></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">No earlier records.</p>{% endif %}
+
+  <h2>Report a fault</h2>
+  <form method="post" action="{{ url }}/faults">
+    <label>Fault type
+      <select name="fault_type" required>
+        <option value="">Choose</option>
+        {% for type in fault_types %}
+        <option value="{{ type }}" {% if fault_form.fault_type == type %}selected{% endif %}>{{ type | words }}</option>
+        {% endfor %}
+      </select></label>
+    <label>Description
+      <textarea name="description" rows="3" maxlength="2000">{{ fault_form.description }}</textarea></label>
+    <button>Report fault</button>
+  </form>
+
+  <form class="who" method="post" action="{{ url }}/change-name">
+    <span>Signed in as {{ name }}</span>
+    <button class="quiet">Change name</button>
+  </form>
+{% endblock %}

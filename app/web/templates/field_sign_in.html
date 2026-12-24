@@ -1,0 +1,11 @@
+{% extends "field_base.html" %}
+{% block content %}
+  <h2>Sign in</h2>
+  <form method="post" action="/t/{{ transformer.qr_token }}/sign-in">
+    <label>Your full name
+      <input name="name" required maxlength="100" autocomplete="name"></label>
+    <label>Access code
+      <input name="code" type="password" required autocomplete="off"></label>
+    <button>Show transformer</button>
+  </form>
+{% endblock %}

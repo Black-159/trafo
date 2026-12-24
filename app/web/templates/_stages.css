@@ -1,0 +1,7 @@
+
+  .stage { display: inline-block; padding: .15rem .6rem; border-radius: 4px; font-size: .95rem; font-weight: 600;
+    white-space: nowrap; }
+  .red { background: var(--red); color: #fff; }
+  .green { background: #dff1e4; color: #14502a; }
+  .amber { background: #fdf0cf; color: #5c4200; }
+  .grey { background: #e1e7eb; color: #3b4853; }

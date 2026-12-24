@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ transformer.code }}{% endblock %}
+{% block header %}
+  <h1>{{ transformer.code }}</h1>
+  <p class="facts">{{ transformer.rated_power_kva }} kVA, {{ transformer.customer_count }} customers, installed {{ transformer.installed_on.year }}</p>
+  <p class="note rule">This page never proves that the equipment is dead: generators and solar panels can feed it too. Isolate, test for voltage and earth it first.</p>
+{% endblock %}

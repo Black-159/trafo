@@ -19,7 +19,7 @@
   a { color: var(--accent); }
   small, .facts, .empty { color: var(--muted); }
   .facts, .empty { margin: .25rem 0 0; }
-  ul { list-style: none; margin: 0; padding: 0; }
+  ul, ol { list-style: none; margin: 0; padding: 0; }
   li { padding: .7rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
   li small { display: block; }
   .note { margin: .6rem 0 0; padding: .75rem .9rem; border-radius: 6px; }
@@ -28,6 +28,17 @@
   .bad { background: #fbe3e0; color: #8a1f12; }
   .earlier { background: #fdf0cf; color: #5c4200; }
   .urgent { background: var(--red); color: #fff; font-weight: 600; }
+  #live-note { position: sticky; top: .5rem; z-index: 1; }
+  .steps { counter-reset: step; }
+  .steps li { position: relative; min-height: 3.2rem; padding-left: 2.6rem; counter-increment: step; }
+  .steps li::before { content: counter(step); position: absolute; left: 0; top: .75rem; width: 1.5rem;
+    border: 2px solid var(--muted); border-radius: 50%; color: var(--muted); font-size: .95rem;
+    font-weight: 700; line-height: 1.5rem; text-align: center; }
+  .steps li.done::before { content: "✓"; border-color: #14502a; background: #14502a; color: #fff; }
+  .steps li.stop::before { content: "!"; border-color: var(--red); background: var(--red); color: #fff; }
+  .steps li.stop small { color: var(--red); font-weight: 600; }
+  .steps label { margin: 0; }
+  .steps + button { margin-top: .5rem; }
   .state { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.25; }
   label { display: block; margin: 0 0 1rem; font-weight: 600; }
   label.check { display: flex; gap: .7rem; align-items: flex-start; }

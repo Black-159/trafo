@@ -1,5 +1,6 @@
 """Shared HTML rendering for the field pages and the control room."""
 
+import hashlib
 from pathlib import Path
 
 from fastapi import Request
@@ -9,6 +10,7 @@ from pydantic import ValidationError
 
 from app.core.localtime import age, local_time
 
+STATIC = Path(__file__).parent / "static"
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 FIELD_MESSAGES = {
@@ -16,6 +18,9 @@ FIELD_MESSAGES = {
     "outcome": "Choose a result.",
     "note": "Describe what you saw.",
     "everyone_clear": "Tick the box once everyone is clear.",
+    "tested": "Tick every step, and only once it is done.",
+    "earthed": "Tick every step, and only once it is done.",
+    "covered": "Tick every step, and only once it is done.",
     "resolution": "Write what was done.",
 }
 
@@ -25,6 +30,10 @@ def words(value: str) -> str:
 
 
 templates.env.filters.update(local_time=local_time, age=age, words=words)
+# The hash in the address makes browsers load a changed script at once.
+templates.env.globals["live_js"] = (
+    "/static/live.js?v=" + hashlib.sha256((STATIC / "live.js").read_bytes()).hexdigest()[:12]
+)
 
 
 def render(request: Request, name: str, context: dict, status: int = 200) -> HTMLResponse:

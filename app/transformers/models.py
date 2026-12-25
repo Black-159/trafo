@@ -33,6 +33,7 @@ class Transformer(Base):
     __table_args__ = (
         CheckConstraint("rated_power_kva > 0"),
         CheckConstraint("customer_count >= 0"),
+        CheckConstraint("generation_kw >= 0"),
         Index("ix_transformers_district", "district_id"),
     )
 
@@ -44,3 +45,5 @@ class Transformer(Base):
     customer_count: Mapped[int]
     installed_on: Mapped[date]
     is_active: Mapped[bool] = mapped_column(server_default=text("true"))
+    # Solar panels and generators on the customer side, which can feed the transformer backwards.
+    generation_kw: Mapped[int] = mapped_column(server_default=text("0"))

@@ -33,6 +33,7 @@ class ScadaView(BaseModel):
     oil_temperature_c: float | None
     alarm: str | None
     measured_at: datetime
+    power_changed_at: datetime
     age_seconds: int
     is_stale: bool
     stale_after_seconds: int

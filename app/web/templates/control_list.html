@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Control room{% endblock %}
-{% block head %}<meta http-equiv="refresh" content="10">{% endblock %}
+{% block head %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endblock %}
 {% block width %}wide{% endblock %}
 {% block style %}{% include "_stages.css" %}
   table { width: 100%; margin-top: 1.5rem; border-collapse: collapse; }
@@ -9,9 +9,14 @@
   td { border-top: 1px solid var(--line); }
   td small { display: block; }
   .alarm { color: var(--red); font-weight: 600; }
+  .find { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin-top: 1.25rem; }
+  .find label { flex: 0 1 16rem; margin: 0; }
+  .find button { width: auto; min-height: 3rem; padding: .7rem 1.4rem; }
   .crew { min-width: 11rem; overflow-wrap: anywhere; }
-  td:first-child, td:last-child { white-space: nowrap; }
-  @media (max-width: 44rem) {
+  td:first-child { min-width: 9rem; }
+  td:first-child strong, td:last-child { white-space: nowrap; }
+  @media (max-width: 56rem) { td .stage { white-space: normal; } }
+  @media (max-width: 48rem) {
     thead { display: none; }
     tr { display: block; padding: .8rem 0; border-top: 1px solid var(--line); }
     td { display: block; padding: .15rem 0; border: 0; }
@@ -19,9 +24,18 @@
 {% endblock %}
 {% block header %}
   <h1>Control room</h1>
-  <p class="facts">Transformers with a crew on site, an open fault or no power. Updates every 10 seconds.</p>
+  <p class="facts">Transformers with a crew on site, an open fault, no power or a SCADA alarm. Updates every 10 seconds.</p>
 {% endblock %}
 {% block content %}
+  {% set live_url = "/control-room" %}
+  {% include "_live.html" %}
+  <form class="find" action="/control-room">
+    <label>Transformer code
+      <input name="find" value="{{ find }}" required maxlength="50" autocomplete="off" placeholder="DEMO-0001"></label>
+    <button>Open</button>
+  </form>
+
+  <section id="list" data-live>
   {% if situations %}
   <table>
     <thead><tr><th>Transformer</th><th>Status</th><th>Crew</th><th>Open faults</th><th>SCADA</th></tr></thead>
@@ -29,9 +43,10 @@
     {% for s in situations %}
       <tr>
         <td><a href="/control-room/{{ s.transformer_id }}"><strong>{{ s.code }}</strong></a>
-          {% if s.ongoing_outage %}<small>Out since {{ s.ongoing_outage.started_at | local_time }}</small>{% endif %}</td>
+          {% if s.ongoing_outage %}<small>Out since {{ s.ongoing_outage.started_at | local_time }}{% if s.ongoing_outage.isolated_at %}, locked{% endif %}</small>
+          {% elif s.power_lost_at %}<small class="alarm">No power since {{ s.power_lost_at | local_time }}</small>{% endif %}</td>
         <td><span class="stage {{ labels[s.stage][1] }}">{{ labels[s.stage][0] }}</span></td>
-        <td class="crew">{% if s.people_on_site %}{{ s.people_on_site | map(attribute="technician") | join(", ") }}{% endif %}
+        <td class="crew">{% if s.people_on_site %}{{ s.people_on_site | map(attribute="technician") | join(", ") }}{% if s.people_on_site | selectattr("earthed_at") | list %}<small>tested and earthed</small>{% endif %}{% endif %}
           {% if s.last_signal %}<small>{{ s.last_signal.technician }}, {{ s.last_signal.cleared_at | age }}{% if s.last_signal.note %}: {{ s.last_signal.note }}{% endif %}</small>{% endif %}</td>
         <td>{% for fault in s.open_faults %}{{ fault.fault_type | words }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
         <td>{% if not s.scada %}No data{% elif s.scada.is_stale %}Old data<small>{{ s.scada.measured_at | age }}</small>
@@ -42,6 +57,7 @@
     </tbody>
   </table>
   {% else %}<p class="note ok">Nothing needs attention.</p>{% endif %}
+  </section>
 
   <form class="who" method="post" action="/control-room/sign-out">
     <span>Signed in as {{ name }}</span>

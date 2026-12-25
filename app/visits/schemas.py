@@ -23,12 +23,22 @@ class Clearance(BaseModel):
         return value
 
 
+class Earthing(BaseModel):
+    """Sent by the technician. One tick per step, so that no step is confirmed by habit."""
+
+    tested: Literal["yes"]
+    earthed: Literal["yes"]
+    covered: Literal["yes"]
+
+
 class OperatorClearance(BaseModel):
     """Sent by the operator for somebody else, so the note has to say how it was confirmed."""
 
     operator: Name
     outcome: Outcome
     note: RequiredText
+    # Needed when that person had earthed the transformer.
+    earthing_removed: bool = False
 
 
 class VisitOut(BaseModel):
@@ -42,3 +52,5 @@ class VisitOut(BaseModel):
     cleared_by: str | None
     outcome: str | None
     note: str
+    power_off_requested_at: datetime | None
+    earthed_at: datetime | None

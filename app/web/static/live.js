@@ -4,7 +4,7 @@
   const EVERY_MS = 10_000;
   const GIVE_UP_MS = 8_000;
   const note = document.getElementById("live-note");
-  const url = note.dataset.url;
+  const { url, ...texts } = note.dataset; // the texts come from the page, in its language
   const served = new Map(); // what the server sent last, per section
   document.querySelectorAll("[data-live]").forEach((s) => served.set(s.id, s.innerHTML));
   let fetchedAt = Date.now();
@@ -15,8 +15,13 @@
     note.hidden = !text;
   };
 
+  // Istanbul time, like every other time on the page.
   const clock = (time) =>
-    new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    new Date(time).toLocaleTimeString("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Europe/Istanbul",
+    });
 
   // A page can stay open for hours. Once the reading is too old, stop showing it as current.
   const checkAge = () => {
@@ -28,7 +33,7 @@
     const old = document.createElement("p");
     old.className = "note urgent";
     old.setAttribute("role", "alert");
-    old.textContent = "This SCADA reading is old now. Treat the transformer as live.";
+    old.textContent = texts.old;
     box.replaceWith(old);
   };
 
@@ -79,10 +84,10 @@
       // An alarm at the top is easy to miss for somebody who has scrolled down.
       const alarm = document.querySelector("[data-alarm]");
       if (alarm && alarm.getBoundingClientRect().bottom < 0) say(alarm.textContent.trim());
-      else if (!complete) say("Something changed in the part you are filling in. Send it or reload.");
+      else if (!complete) say(texts.changed);
       else say("");
     } catch {
-      say(`No update since ${clock(fetchedAt)}. What you see here may be old.`);
+      say(texts.offline.replace("{time}", clock(fetchedAt)));
     } finally {
       clearTimeout(timeout);
       request = null;

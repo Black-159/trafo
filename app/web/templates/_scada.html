@@ -1,15 +1,19 @@
-{# Needs `scada`, a ScadaView or None. _live.html stops showing the reading once it is too old. #}
+{# Needs `scada`, a ScadaView or None. live.js stops showing the reading once it is too old. #}
 <div id="scada" data-live="always">
 {% if not scada %}
-  <p class="note urgent">No SCADA data. Treat the transformer as live.</p>
-{% elif scada.is_stale %}
-  <p class="note urgent">SCADA data is old. Treat the transformer as live.</p>
-  <p class="facts">Last reading {{ scada.measured_at | local_time }}: {{ "energized" if scada.energized else "no power" }}, breaker {{ scada.breaker }}.</p>
+  <p class="note urgent">{{ t("No SCADA data. Treat the transformer as live.") }}</p>
 {% else %}
+  {% set breaker = t(scada.breaker) %}
+  {% if scada.is_stale %}
+  <p class="note urgent">{{ t("SCADA data is old. Treat the transformer as live.") }}</p>
+  <p class="facts">{{ t("Last reading {time}: {power}, breaker {breaker}.", time=t.time(scada.measured_at), power=t("energized" if scada.energized else "no power"), breaker=breaker) }}</p>
+  {% else %}
   <div data-age="{{ scada.age_seconds }}" data-limit="{{ scada.stale_after_seconds }}">
-    <p class="state">{{ "Energized" if scada.energized else "SCADA shows no power" }}</p>
-    <p class="facts">{% if not scada.energized %}Since {{ scada.power_changed_at | local_time }}. {% endif %}Breaker {{ scada.breaker }}{% if scada.oil_temperature_c is not none %}, oil {{ scada.oil_temperature_c }} °C{% endif %}.</p>
-    <p class="facts">Measured {{ scada.measured_at | local_time }}, {{ scada.measured_at | age }}.</p>
+    <p class="state">{{ t("Energized") if scada.energized else t("SCADA shows no power") }}</p>
+    <p class="facts">{% if not scada.energized %}{{ t("Since {time}.", time=t.time(scada.power_changed_at)) }} {% endif %}
+      {% if scada.oil_temperature_c is none %}{{ t("Breaker {breaker}.", breaker=breaker) }}{% else %}{{ t("Breaker {breaker}, oil {oil} °C.", breaker=breaker, oil=t.number(scada.oil_temperature_c)) }}{% endif %}</p>
+    <p class="facts">{{ t("Measured {time}, {age}.", time=t.time(scada.measured_at), age=t.age(scada.measured_at)) }}</p>
   </div>
+  {% endif %}
 {% endif %}
 </div>

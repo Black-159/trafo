@@ -98,7 +98,7 @@ def confirm_isolation(session: Session, outage_id: int, data: OutageIsolate) -> 
     """The operator states that the switch is open and locked, so the power cannot come back."""
     outage = _get_ongoing(session, outage_id)
     if outage.isolated_at is not None:
-        raise Conflict(f"Already switched off and locked by {outage.isolated_by}")
+        raise Conflict(f"{outage.isolated_by} has already switched it off and locked it")
     state = scada_service.view(scada.get(session, outage.transformer_id))
     if scada_service.shows_power_after(state, outage.started_at) and not state.is_stale:
         raise Conflict("SCADA still shows power here. Switch it off first.")

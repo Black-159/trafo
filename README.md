@@ -68,6 +68,7 @@ The order is enforced: no crew report before the operator's lock. [OSHA describe
 - **An "unsafe" signal has to be acknowledged** before power returns, and it always leaves an open fault behind.
 - **SCADA is often the first to know.** An alarm or a loss of power reaches the operator's list without anyone reporting it. The outage is then recorded from the time SCADA gives.
 - **Open pages stay current.** They update every ten seconds, leave a half-filled form alone, and say so when there is no connection.
+- **Warnings are in the crew's language.** The phone page is in Turkish on a Turkish phone and in English on any other, with a button to switch.
 
 ## Run it
 
@@ -119,6 +120,7 @@ curl "localhost:8000/api/reports/reliability?district_id=1&from=2025-01&to=2025-
 - **A fault is not an outage.** Planned outages have no fault, and power can return before the repair ends. SAIDI uses outages, repair time uses faults.
 - **The database enforces what it can.** PostgreSQL constraints reject overlapping outages, duplicate open faults and outages linked to another transformer's fault.
 - **Late SCADA readings never overwrite newer ones,** and a source with a fast clock cannot make its readings look fresh for longer.
+- **English sentences are the translation keys.** Templates stay readable, and the tests fail if a text on the phone page has no Turkish version in [tr.json](app/web/tr.json).
 - **QR codes hold a random token.** Public endpoints never return it.
 
 The commented schema is in [docs/schema.sql](docs/schema.sql).
@@ -145,6 +147,8 @@ The tests run on a real PostgreSQL, including the cases where two people act at 
 
 ## Türkçe özet
 
+<img src="docs/img/field-steps-tr.png" width="270" align="right" alt="Telefondaki beş adım: ilk ikisini operatör onaylamış, diğer üçünü ekip işaretliyor">
+
 Usta dağıtım trafosuna gelir, üzerindeki QR kodu okutur ve işe başlamadan önce bilmesi gerekenleri görür: SCADA'nın son bilgisi, trafonun geçmişinden gelen güvenlik riskleri ve daha önce ne yapıldığı. Telefondan operatöre "enerjiyi kes ve kilitle" sinyali gönderir, iş bitince de "iş bitti" der. Enerjiyi kesen, arızayı kapatan ve enerjiyi geri veren SCADA operatörüdür. Sahada biri varken enerji verilemez.
 
 - **İşe başlamadan önce beş adım (EN 50110-1):** Kesme ve kilitlemeyi operatör onaylar. Gerilim testi, topraklama ve yakındaki gerilimli bölümlerin örtülmesini ekip bildirir. Operatör kilitlemeden ekip bu bildirimi gönderemez.
@@ -154,6 +158,7 @@ Usta dağıtım trafosuna gelir, üzerindeki QR kodu okutur ve işe başlamadan 
 - **Herkes yalnızca kendisi için "çıktım" diyebilir.** Telefon kapandıysa bunu operatör yapar ve nasıl teyit ettiğini yazar.
 - **"Güvensiz" sinyali** operatör onaylamadan geçilemez ve ardında mutlaka açık bir arıza bırakır.
 - **Raporlar:** Kesinti kayıtlarından SAIDI (OKSÜRE), SAIFI (OKSIK) ve CAIDI hesaplanır. Üç dakikadan uzun kesintiler sayılır, planlı ve plansız ayrı gösterilir.
+- **Dil:** Telefon Türkçeyse saha sayfası Türkçe açılır, sayfadaki düğmeyle İngilizceye geçilir. Operatör ekranı İngilizcedir.
 - **Veri:** Tamamı sentetiktir. Gerçek bir SCADA bağlantısı yoktur, okumaları bir simülatör gönderir.
 
 Çalıştırmak için yukarıdaki üç komut yeterli. Ardından http://localhost:8000/control-room adresini açın.

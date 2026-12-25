@@ -22,7 +22,7 @@ from app.transformers import service as transformers
 from app.transformers.models import Transformer
 from app.visits import service as visits
 from app.visits.schemas import Clearance, Earthing
-from app.web import flash, sign_in
+from app.web import flash, language, sign_in
 from app.web.render import explain, render
 from app.web.sign_in import FIELD
 
@@ -37,20 +37,24 @@ DONE = {
 }
 
 
+def _render(request: Request, template: str, context: dict, status: int) -> Response:
+    t = language.of(request)
+    return render(request, template, context | {"other": language.other(t)}, status, t)
+
+
 def _ask_code(
     request: Request, transformer: Transformer, status: int = 200, error: str | None = None
 ) -> Response:
-    return render(
-        request, "field_sign_in.html", {"transformer": transformer, "error": error}, status
-    )
+    context = {"transformer": transformer, "error": error}
+    return _render(request, "field_sign_in.html", context, status)
 
 
 def _show(
     request: Request, session: Session, transformer: Transformer, name: str,
     status: int = 200, **extra: object,
 ) -> Response:  # fmt: skip
-    context = field_page.build(session, transformer, name) | extra
-    return render(request, "field_transformer.html", context, status)
+    context = field_page.build(session, transformer, name, language.of(request)) | extra
+    return _render(request, "field_transformer.html", context, status)
 
 
 @router.get("/{token}")
@@ -59,7 +63,9 @@ def show(token: uuid.UUID, request: Request, session: SessionDep) -> Response:
     name = sign_in.who(request, FIELD)
     if name is None:
         return _ask_code(request, transformer)
-    page = _show(request, session, transformer, name, message=flash.read(request, DONE))
+    done = flash.read(request, DONE)
+    message = language.of(request)(done) if done else None
+    page = _show(request, session, transformer, name, message=message)
     return flash.drop(page, FIELD.path)
 
 
@@ -71,9 +77,19 @@ def enter(
     try:
         name = sign_in.check(request, FIELD, name, code)
     except DomainError as error:
-        return _ask_code(request, transformer, error.status_code, error.message)
+        message = language.of(request).error(error)
+        return _ask_code(request, transformer, error.status_code, message)
     response = RedirectResponse(f"/t/{token}", status_code=303)
     sign_in.remember(response, FIELD, name)
+    return response
+
+
+@router.post("/{token}/language")
+def change_language(
+    token: uuid.UUID, code: Annotated[str, Form(alias="language")] = ""
+) -> Response:
+    response = RedirectResponse(f"/t/{token}", status_code=303)
+    language.remember(response, code, FIELD.path)
     return response
 
 
@@ -163,16 +179,17 @@ def _submit(
     typed: dict[str, str] | None = None,
 ) -> Response:
     """Runs the action for the signed-in person. Errors come back on the same page."""
+    t = language.of(request)
     transformer = transformers.get_by_token(session, token)
     name = sign_in.who(request, FIELD)
     if name is None:
-        return _ask_code(request, transformer, 401, "Sign in again. Nothing was sent.")
+        return _ask_code(request, transformer, 401, t("Sign in again. Nothing was sent."))
     try:
         action(transformer, name)
     except ValidationError as error:
-        status, message = 422, explain(error)
+        status, message = 422, t(explain(error))
     except DomainError as error:
-        status, message = error.status_code, error.message
+        status, message = error.status_code, t.error(error)
     else:
         return flash.redirect(f"/t/{token}", FIELD.path, done)
     # What was typed goes back into the form that failed, so nothing has to be typed twice.

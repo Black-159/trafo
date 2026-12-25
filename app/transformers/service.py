@@ -26,7 +26,7 @@ def get(session: Session, transformer_id: int) -> Transformer:
 def get_active(session: Session, transformer_id: int) -> Transformer:
     transformer = get(session, transformer_id)
     if not transformer.is_active:
-        raise Conflict(f"Transformer {transformer.code} is out of service")
+        raise Conflict("Transformer {code} is out of service", {"code": transformer.code})
     return transformer
 
 

@@ -1,3 +1,6 @@
 {# Needs `live_url`, the address of this page without a form action. #}
-<p id="live-note" class="note urgent" role="alert" data-url="{{ live_url }}" hidden></p>
+<p id="live-note" class="note urgent" role="alert" hidden data-url="{{ live_url }}"
+  data-old="{{ t("This SCADA reading is old now. Treat the transformer as live.") }}"
+  data-changed="{{ t("Something changed in the part you are filling in. Send it or reload.") }}"
+  data-offline="{{ t("No update since {time}. What you see here may be old.") }}"></p>
 <script src="{{ live_js }}" defer></script>

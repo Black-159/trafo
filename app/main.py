@@ -23,6 +23,7 @@ from app.reports.router import router as reports_router
 from app.scada.router import router as scada_router
 from app.transformers.router import districts_router
 from app.transformers.router import router as transformers_router
+from app.web import language
 from app.web.render import STATIC, render
 
 logger = logging.getLogger(__name__)
@@ -45,7 +46,10 @@ api = FastAPI(
 
 def _error(request: Request, status: int, detail: object, text: str, **extra: object) -> Response:
     """People in a browser get a page, programs get JSON."""
-    if request.url.path.startswith(("/t/", "/control-room")):
+    if request.url.path.startswith("/t/"):
+        t = language.of(request)
+        return render(request, "error.html", {"text": t(text)}, status, t)
+    if request.url.path.startswith("/control-room"):
         return render(request, "error.html", {"text": text}, status)
     return JSONResponse({"detail": detail, **extra}, status_code=status)
 

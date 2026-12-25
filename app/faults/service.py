@@ -18,9 +18,7 @@ def open_fault(session: Session, data: FaultCreate) -> Fault:
     except IntegrityError as error:
         session.rollback()
         if violated_constraint(error) == "uq_faults_one_open_per_type":
-            raise Conflict(
-                f"An open '{data.fault_type}' fault already exists on this transformer"
-            ) from error
+            raise Conflict("This kind of fault is already open on this transformer") from error
         raise
     return fault
 

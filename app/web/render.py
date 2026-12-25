@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
-from app.core.localtime import age, local_time
+from app.web.language import ENGLISH, Language
 
 STATIC = Path(__file__).parent / "static"
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -25,21 +25,22 @@ FIELD_MESSAGES = {
 }
 
 
-def words(value: str) -> str:
-    return value.replace("_", " ").capitalize()
-
-
-templates.env.filters.update(local_time=local_time, age=age, words=words)
+# The control room is in English. The field pages use `t`, the language of the request.
+templates.env.filters.update(local_time=ENGLISH.time, age=ENGLISH.age, words=ENGLISH.words)
 # The hash in the address makes browsers load a changed script at once.
 templates.env.globals["live_js"] = (
     "/static/live.js?v=" + hashlib.sha256((STATIC / "live.js").read_bytes()).hexdigest()[:12]
 )
 
 
-def render(request: Request, name: str, context: dict, status: int = 200) -> HTMLResponse:
+def render(
+    request: Request, name: str, context: dict, status: int = 200, t: Language = ENGLISH
+) -> HTMLResponse:
     # no-store: a cached copy would show an old SCADA state as if it were the current one.
     headers = {"Cache-Control": "no-store"}
-    return templates.TemplateResponse(request, name, context, status_code=status, headers=headers)
+    return templates.TemplateResponse(
+        request, name, context | {"t": t}, status_code=status, headers=headers
+    )
 
 
 def explain(error: ValidationError) -> str:

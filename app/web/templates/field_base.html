@@ -1,7 +1,15 @@
 {% extends "base.html" %}
 {% block title %}{{ transformer.code }}{% endblock %}
+{% block style %}
+  .top { display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: center; justify-content: space-between; }
+{% endblock %}
 {% block header %}
-  <h1>{{ transformer.code }}</h1>
-  <p class="facts">{{ transformer.rated_power_kva }} kVA, {{ transformer.customer_count }} customers, installed {{ transformer.installed_on.year }}</p>
-  <p class="note rule">This page never proves that the equipment is dead: generators and solar panels can feed it too. Isolate, test for voltage and earth it first.</p>
+  <div class="top">
+    <h1>{{ transformer.code }}</h1>
+    <form method="post" action="/t/{{ transformer.qr_token }}/language">
+      <button class="quiet" name="language" value="{{ other.code }}" lang="{{ other.code }}">{{ other.name }}</button>
+    </form>
+  </div>
+  <p class="facts">{{ t("{kva} kVA, {customers} customers, installed {year}", kva=transformer.rated_power_kva, customers=transformer.customer_count, year=transformer.installed_on.year) }}</p>
+  <p class="note rule">{{ t("This page never proves that the equipment is dead: generators and solar panels can feed it too. Isolate, test for voltage and earth it first.") }}</p>
 {% endblock %}

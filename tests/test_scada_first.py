@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from app.core.localtime import local_time
+from app.web.language import ENGLISH
 from tests.conftest import KEY
 from tests.test_control_room import board, restore, start_outage
 from tests.test_field import reading, send
@@ -123,7 +123,7 @@ def test_since_when_survives_repeated_and_late_readings(crew):
     again = ago(3)
     send(client, reading(energized=False, breaker="open", measured_at=again))
     send(client, lost(0))
-    assert f"Since {local_time(datetime.fromisoformat(again))}." in client.get(url).text
+    assert f"Since {ENGLISH.time(datetime.fromisoformat(again))}." in client.get(url).text
 
 
 def test_find_a_transformer_by_its_code(operator):

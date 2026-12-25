@@ -32,7 +32,7 @@ def arrive(session: Session, transformer_id: int, technician: str) -> SiteVisit:
     except IntegrityError as error:
         session.rollback()
         if violated_constraint(error) == "uq_site_visits_one_open_per_technician":
-            raise Conflict(f"{technician} is already on site") from error
+            raise Conflict("{name} is already on site", {"name": technician}) from error
         raise
     return visit
 
@@ -40,7 +40,7 @@ def arrive(session: Session, transformer_id: int, technician: str) -> SiteVisit:
 def _my_visit(session: Session, transformer_id: int, technician: str) -> SiteVisit:
     visit = repository.find_on_site(session, transformer_id, technician)
     if visit is None:
-        raise NotFound(f"{technician} is not on site here")
+        raise NotFound("{name} is not on site here", {"name": technician})
     return visit
 
 
@@ -50,7 +50,9 @@ def request_power_off(session: Session, transformer_id: int, technician: str) ->
     visit = _my_visit(session, transformer_id, technician)
     outage = outages.get_ongoing(session, transformer_id)
     if outage is not None and outage.isolated_at is not None:
-        raise Conflict(f"Already switched off and locked by {outage.isolated_by}")
+        raise Conflict(
+            "{name} has already switched it off and locked it", {"name": outage.isolated_by}
+        )
     if visit.power_off_requested_at is None:
         visit.power_off_requested_at = datetime.now(UTC)
         session.commit()
@@ -105,7 +107,7 @@ def _mark_clear(
         session, visit.id, datetime.now(UTC), cleared_by, outcome, note
     )
     if cleared is None:
-        raise Conflict(f"{visit.technician} is already clear")
+        raise Conflict("{name} is already clear", {"name": visit.technician})
     if outcome != "repaired":
         _keep_problem_visible(session, cleared)
     session.commit()

@@ -21,7 +21,7 @@ from app.transformers.models import Transformer
 from app.visits import repository as visits
 from app.visits.models import SiteVisit
 from app.visits.schemas import Outcome
-from app.web.render import words
+from app.web.language import Language
 
 RECORDS_CHECKED = 200
 EVENTS_SHOWN = 8
@@ -45,7 +45,7 @@ class Isolation:
     earthed_at: datetime | None
 
 
-def build(session: Session, transformer: Transformer, name: str) -> dict:
+def build(session: Session, transformer: Transformer, name: str, t: Language) -> dict:
     all_faults, _ = faults.list_page(session, None, transformer.id, RECORDS_CHECKED, 0)
     all_visits = visits.latest(session, transformer.id, RECORDS_CHECKED)
     logs = maintenance.latest(session, transformer.id, EVENTS_SHOWN)
@@ -53,7 +53,7 @@ def build(session: Session, transformer: Transformer, name: str) -> dict:
     scada_view = scada_service.view(state)
     on_site = visits.on_site(session, transformer.id)
     isolation = _isolation(outages.get_ongoing(session, transformer.id), scada_view, on_site)
-    found = warnings.build(all_faults, all_visits, state)
+    found = warnings.build(all_faults, all_visits, state, t)
     return {
         "transformer": transformer,
         "name": name,
@@ -64,7 +64,7 @@ def build(session: Session, transformer: Transformer, name: str) -> dict:
         "my_visit": visits.find_on_site(session, transformer.id, name),
         "on_site": on_site,
         "open_faults": [fault for fault in all_faults if fault.closed_at is None],
-        "events": _timeline(all_faults, logs, all_visits),
+        "events": _timeline(all_faults, logs, all_visits, t),
         "fault_types": get_args(FaultType),
         "outcomes": get_args(Outcome),
     }
@@ -92,18 +92,19 @@ def _isolation(
 
 
 def _timeline(
-    all_faults: list[Fault], logs: list[MaintenanceLog], all_visits: list[SiteVisit]
+    all_faults: list[Fault], logs: list[MaintenanceLog], all_visits: list[SiteVisit], t: Language
 ) -> list[Event]:
     events = [
-        Event(fault.closed_at, words(fault.fault_type), fault.resolution)
+        Event(fault.closed_at, t.words(fault.fault_type), fault.resolution)
         for fault in all_faults
         if fault.closed_at is not None
     ]
     events += [
-        Event(log.performed_at, f"Maintenance: {words(log.kind)}", log.notes) for log in logs
+        Event(log.performed_at, t("Maintenance: {kind}", kind=t.words(log.kind)), log.notes)
+        for log in logs
     ]
     events += [
-        Event(visit.cleared_at, f"{visit.technician}: {words(visit.outcome)}", visit.note)
+        Event(visit.cleared_at, f"{visit.technician}: {t.words(visit.outcome)}", visit.note)
         for visit in all_visits
         # "Repaired" without a note says nothing that the closed fault does not say already.
         if visit.cleared_at is not None and (visit.note or visit.outcome != "repaired")

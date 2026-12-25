@@ -6,10 +6,15 @@ from sqlalchemy.exc import IntegrityError
 class DomainError(Exception):
     status_code = 400
 
-    def __init__(self, message: str, **extra: object) -> None:
-        super().__init__(message)
-        self.message = message
+    def __init__(self, message: str, values: dict | None = None, **extra: object) -> None:
+        """`values` fill the {placeholders} in `message`. The field page translates it first.
+
+        `extra` goes into the JSON answer.
+        """
+        self.template, self.values = message, values or {}
+        self.message = message.format(**values) if values else message
         self.extra = extra
+        super().__init__(self.message)
 
 
 class Unauthorized(DomainError):

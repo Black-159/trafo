@@ -8,7 +8,7 @@
 
   <div id="urgent" data-live>
   {% if isolation.scada == "power" %}
-  <p class="note urgent" data-alarm>SCADA shows power although it was switched off and locked. Keep clear and call the operator.</p>
+  <p class="note urgent" data-alarm>{{ t("SCADA shows power although it was switched off and locked. Keep clear and call the operator.") }}</p>
   {% endif %}
   {% for text in urgent %}<p class="note urgent">{{ text }}</p>{% endfor %}
   </div>
@@ -17,31 +17,32 @@
   {% include "_scada.html" %}
 
   {% if earlier or transformer.generation_kw %}
-  <h2>Be careful here</h2>
+  <h2>{{ t("Be careful here") }}</h2>
   {% if transformer.generation_kw %}
-  <p class="note earlier">{{ transformer.generation_kw }} kW of solar panels or generators are connected behind this transformer. They can feed it even when its breaker is open.</p>
+  <p class="note earlier">{{ t("{kw} kW of solar panels or generators are connected behind this transformer. They can feed it even when its breaker is open.", kw=transformer.generation_kw) }}</p>
   {% endif %}
   {% for text in earlier %}<p class="note earlier">{{ text }}</p>{% endfor %}
   {% endif %}
 
   <section id="steps" data-live>
-  <h2>Before you touch it</h2>
+  <h2>{{ t("Before you touch it") }}</h2>
   {% set i = isolation %}
   {% set can_report = my_visit and i.locked_at and i.scada != "power" and not i.earthed_at %}
+  {% set confirmed = i.locked_by ~ ", " ~ t.time(i.locked_at) if i.locked_at else t("Not confirmed by the operator") %}
   {% if can_report %}<form method="post" action="{{ url }}/earthed">{% endif %}
   <ol class="steps">
-    <li class="{{ 'stop' if i.scada == 'power' else 'done' if i.locked_at }}">Switched off
-      <small>{% if not i.locked_at %}Not confirmed by the operator{% else %}{{ i.locked_by }}, {{ i.locked_at | local_time }}.
-        {% if i.scada == "power" %}SCADA still shows power. Keep clear.{% elif i.scada == "no_power" %}SCADA shows no power.{% else %}SCADA has not confirmed it yet.{% endif %}{% endif %}</small></li>
-    <li class="{{ 'done' if i.locked_at }}">Locked against switching on
-      <small>{% if i.locked_at %}{{ i.locked_by }}, {{ i.locked_at | local_time }}{% else %}Not confirmed by the operator{% endif %}</small></li>
+    <li class="{{ 'stop' if i.scada == 'power' else 'done' if i.locked_at }}">{{ t("Switched off") }}
+      <small>{{ confirmed }}{% if i.locked_at %}.
+        {% if i.scada == "power" %}{{ t("SCADA still shows power. Keep clear.") }}{% elif i.scada == "no_power" %}{{ t("SCADA shows no power.") }}{% else %}{{ t("SCADA has not confirmed it yet.") }}{% endif %}{% endif %}</small></li>
+    <li class="{{ 'done' if i.locked_at }}">{{ t("Locked against switching on") }}
+      <small>{{ confirmed }}</small></li>
     {% for key, done, todo, tick in (
-        ("tested", "Tested for voltage", "Test for voltage", "I tested for voltage and found none"),
-        ("earthed", "Earthed and short-circuited", "Earth and short-circuit", "I earthed and short-circuited it"),
-        ("covered", "Live parts nearby covered", "Cover live parts nearby", "I covered the live parts nearby"),
+        ("tested", t("Tested for voltage"), t("Test for voltage"), t("I tested for voltage and found none")),
+        ("earthed", t("Earthed and short-circuited"), t("Earth and short-circuit"), t("I earthed and short-circuited it")),
+        ("covered", t("Live parts nearby covered"), t("Cover live parts nearby"), t("I covered the live parts nearby")),
     ) %}
     {% if i.earthed_at %}
-    <li class="done">{{ done }}<small>{{ i.earthed_by }}, {{ i.earthed_at | local_time }}</small></li>
+    <li class="done">{{ done }}<small>{{ i.earthed_by }}, {{ t.time(i.earthed_at) }}</small></li>
     {% elif can_report %}
     <li><label class="check"><input type="checkbox" name="{{ key }}" value="yes" required><span>{{ tick }}</span></label></li>
     {% else %}
@@ -49,16 +50,16 @@
     {% endif %}
     {% endfor %}
   </ol>
-  {% if can_report %}<button>Tell the operator: tested and earthed</button></form>{% endif %}
+  {% if can_report %}<button>{{ t("Tell the operator: tested and earthed") }}</button></form>{% endif %}
   {% if my_visit and on_site | length == 1 %}
-  <p class="note earlier">You are the only one signed in here. Nobody works alone: ask your colleague to scan the code too.</p>
+  <p class="note earlier">{{ t("You are the only one signed in here. Nobody works alone: ask your colleague to scan the code too.") }}</p>
   {% endif %}
   {% if my_visit and not i.locked_at %}
   {% if my_visit.power_off_requested_at %}
-  <p class="note earlier">You asked for power off {{ my_visit.power_off_requested_at | local_time }}. Waiting for the operator. Treat the transformer as live.</p>
+  <p class="note earlier">{{ t("You asked for power off {time}. Waiting for the operator. Treat the transformer as live.", time=t.time(my_visit.power_off_requested_at)) }}</p>
   {% else %}
   <form method="post" action="{{ url }}/ask-power-off">
-    <button>Ask the operator to switch off and lock</button>
+    <button>{{ t("Ask the operator to switch off and lock") }}</button>
   </form>
   {% endif %}
   {% endif %}
@@ -66,82 +67,82 @@
 
   <section id="work" data-live>
   {% if my_visit %}
-  <h2>Work finished</h2>
-  <p class="facts">On site since {{ my_visit.arrived_at | local_time }} as {{ my_visit.technician }}. Not you? Change the name at the bottom of this page.</p>
+  <h2>{{ t("Work finished") }}</h2>
+  <p class="facts">{{ t("On site since {time} as {name}. Not you? Change the name at the bottom of this page.", time=t.time(my_visit.arrived_at), name=my_visit.technician) }}</p>
   <form method="post" action="{{ url }}/clear">
-    <label>Result
+    <label>{{ t("Result") }}
       <select name="outcome" required>
-        <option value="">Choose</option>
+        <option value="">{{ t("Choose") }}</option>
         {% for outcome in outcomes %}
-        <option value="{{ outcome }}" {% if clear_form.outcome == outcome %}selected{% endif %}>{{ outcome | words }}</option>
+        <option value="{{ outcome }}" {% if clear_form.outcome == outcome %}selected{% endif %}>{{ t.words(outcome) }}</option>
         {% endfor %}
       </select></label>
-    <label>What did you do or see?
+    <label>{{ t("What did you do or see?") }}
       <textarea name="note" rows="3" maxlength="2000">{{ clear_form.note }}</textarea></label>
     <label class="check"><input type="checkbox" name="everyone_clear" value="yes" required>
-      <span>I am clear and so is everyone working with me. Tools and earthing are removed.</span></label>
-    <button>Send signal to the operator</button>
+      <span>{{ t("I am clear and so is everyone working with me. Tools and earthing are removed.") }}</span></label>
+    <button>{{ t("Send signal to the operator") }}</button>
   </form>
   {% else %}
-  <h2>Starting work?</h2>
+  <h2>{{ t("Starting work?") }}</h2>
   <form method="post" action="{{ url }}/arrive">
-    <button>I am on site</button>
+    <button>{{ t("I am on site") }}</button>
   </form>
-  <p class="facts">The operator cannot restore power while you are on site.</p>
+  <p class="facts">{{ t("The operator cannot restore power while you are on site.") }}</p>
   {% endif %}
   </section>
 
   <section id="people" data-live>
-  <h2>On site now</h2>
+  <h2>{{ t("On site now") }}</h2>
   {% if on_site %}
   <ul>
     {% for visit in on_site %}
-    <li>{{ visit.technician }}<small>since {{ visit.arrived_at | local_time }}</small></li>
+    <li>{{ visit.technician }}<small>{{ t("since {time}", time=t.time(visit.arrived_at)) }}</small></li>
     {% endfor %}
   </ul>
-  {% else %}<p class="empty">Nobody is on site.</p>{% endif %}
+  {% else %}<p class="empty">{{ t("Nobody is on site.") }}</p>{% endif %}
   </section>
 
   <section id="faults" data-live>
-  <h2>Open faults</h2>
+  <h2>{{ t("Open faults") }}</h2>
   {% if open_faults %}
   <ul>
     {% for fault in open_faults %}
-    <li>{{ fault.fault_type | words }}
+    <li>{{ t.words(fault.fault_type) }}
       {% if fault.description %}<div>{{ fault.description }}</div>{% endif %}
-      <small>{{ fault.opened_at | local_time }}, {{ fault.reported_by }}</small></li>
+      <small>{{ t.time(fault.opened_at) }}, {{ fault.reported_by }}</small></li>
     {% endfor %}
   </ul>
-  {% else %}<p class="empty">No open faults on this transformer.</p>{% endif %}
+  {% else %}<p class="empty">{{ t("No open faults on this transformer.") }}</p>{% endif %}
   </section>
 
-  <h2>What happened before</h2>
+  <h2>{{ t("What happened before") }}</h2>
   {% if events %}
   <ul>
     {% for event in events %}
     <li>{{ event.title }}
       {% if event.text %}<div>{{ event.text }}</div>{% endif %}
-      <small>{{ event.at | local_time }}</small></li>
+      <small>{{ t.time(event.at) }}</small></li>
     {% endfor %}
   </ul>
-  {% else %}<p class="empty">No earlier records.</p>{% endif %}
+  {% else %}<p class="empty">{{ t("No earlier records.") }}</p>{% endif %}
 
-  <h2>Report a fault</h2>
+  <h2>{{ t("Report a fault") }}</h2>
   <form method="post" action="{{ url }}/faults">
-    <label>Fault type
+    <label>{{ t("Fault type") }}
       <select name="fault_type" required>
-        <option value="">Choose</option>
+        <option value="">{{ t("Choose") }}</option>
         {% for type in fault_types %}
-        <option value="{{ type }}" {% if fault_form.fault_type == type %}selected{% endif %}>{{ type | words }}</option>
+        <option value="{{ type }}" {% if fault_form.fault_type == type %}selected{% endif %}>{{ t.words(type) }}</option>
         {% endfor %}
       </select></label>
-    <label>Description
+    <label>{{ t("Description") }}
       <textarea name="description" rows="3" maxlength="2000">{{ fault_form.description }}</textarea></label>
-    <button>Report fault</button>
+    <button>{{ t("Report fault") }}</button>
   </form>
 
   <form class="who" method="post" action="{{ url }}/change-name">
-    <span>Signed in as {{ name }}</span>
-    <button class="quiet">Change name</button>
+    <span>{{ t("Signed in as {name}", name=name) }}</span>
+    <button class="quiet">{{ t("Change name") }}</button>
   </form>
 {% endblock %}

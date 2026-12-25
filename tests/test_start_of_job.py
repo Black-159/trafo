@@ -79,7 +79,7 @@ def test_asking_needs_somebody_on_site_and_is_remembered_once(crew):
 def test_nothing_is_left_to_ask_once_it_is_locked(locked):
     client, url = locked
     again = client.post(f"{url}/ask-power-off")
-    assert again.status_code == 409 and "locked by Olcay" in again.text
+    assert again.status_code == 409 and "Olcay has already switched it off" in again.text
 
 
 def test_an_outage_alone_is_not_a_lock(crew, operator):

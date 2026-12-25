@@ -41,7 +41,7 @@ def test_errors_say_what_to_do_and_keep_the_text(crew):
     client.post(f"{url}/faults", data=FAULT)
     again = client.post(f"{url}/faults", data=FAULT)
     assert again.status_code == 409
-    assert "already exists" in again.text
+    assert "already open" in again.text
 
 
 def test_html_is_escaped_everywhere(client, grid, operator):

@@ -21,7 +21,7 @@ from app.field import page as field_page
 from app.transformers import service as transformers
 from app.transformers.models import Transformer
 from app.visits import service as visits
-from app.visits.schemas import Clearance
+from app.visits.schemas import Clearance, Earthing
 from app.web import flash, sign_in
 from app.web.render import explain, render
 from app.web.sign_in import FIELD
@@ -31,6 +31,8 @@ Text = Annotated[str, Form()]
 DONE = {
     "fault": "Fault reported. The SCADA operator can see it.",
     "arrive": "The SCADA operator can see that you are on site.",
+    "ask": "The SCADA operator can see your request. Treat the transformer as live for now.",
+    "earthed": "The SCADA operator can see that it is tested and earthed.",
     "clear": "Signal sent. The SCADA operator closes the fault and restores power.",
 }
 
@@ -109,6 +111,30 @@ def arrive(token: uuid.UUID, request: Request, session: SessionDep) -> Response:
         visits.arrive(session, transformer.id, name)
 
     return _submit(request, session, token, "arrive", action)
+
+
+@router.post("/{token}/ask-power-off")
+def ask_power_off(token: uuid.UUID, request: Request, session: SessionDep) -> Response:
+    def action(transformer: Transformer, name: str) -> None:
+        visits.request_power_off(session, transformer.id, name)
+
+    return _submit(request, session, token, "ask", action)
+
+
+@router.post("/{token}/earthed")
+def report_earthed(
+    token: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+    tested: Text = "",
+    earthed: Text = "",
+    covered: Text = "",
+) -> Response:
+    def action(transformer: Transformer, name: str) -> None:
+        steps = Earthing(tested=tested, earthed=earthed, covered=covered)
+        visits.report_earthed(session, transformer.id, name, steps)
+
+    return _submit(request, session, token, "earthed", action)
 
 
 @router.post("/{token}/clear")

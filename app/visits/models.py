@@ -23,6 +23,8 @@ class SiteVisit(Base):
     __table_args__ = (
         CheckConstraint("outcome IN ('repaired', 'not_repaired', 'unsafe')"),
         CheckConstraint("cleared_at >= arrived_at", name="cleared_after_arrived"),
+        CheckConstraint("power_off_requested_at >= arrived_at", name="requested_after_arrived"),
+        CheckConstraint("earthed_at >= arrived_at", name="earthed_after_arrived"),
         CheckConstraint(
             "(cleared_at IS NULL AND cleared_by IS NULL AND outcome IS NULL) OR "
             "(cleared_at IS NOT NULL AND cleared_by IS NOT NULL AND outcome IS NOT NULL)",
@@ -46,3 +48,5 @@ class SiteVisit(Base):
     cleared_by: Mapped[str | None] = mapped_column(Text)
     outcome: Mapped[str | None] = mapped_column(Text)
     note: Mapped[str] = mapped_column(Text, server_default="")
+    power_off_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    earthed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

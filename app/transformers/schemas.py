@@ -23,6 +23,7 @@ class TransformerOut(BaseModel):
     customer_count: int
     installed_on: date
     is_active: bool
+    generation_kw: int
 
 
 class HistoryEvent(BaseModel):

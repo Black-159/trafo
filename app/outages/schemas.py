@@ -30,6 +30,10 @@ class OutageRestore(BaseModel):
     unsafe_acknowledged: bool = False
 
 
+class OutageIsolate(BaseModel):
+    isolated_by: Name
+
+
 class OutageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -41,3 +45,5 @@ class OutageOut(BaseModel):
     restored_at: datetime | None
     restored_by: str | None
     affected_customers: int
+    isolated_at: datetime | None
+    isolated_by: str | None

@@ -1,35 +1,15 @@
-{# Needs `scada`, a ScadaView or None. #}
-<div id="scada" {% if scada %}data-age="{{ scada.age_seconds }}" data-limit="{{ scada.stale_after_seconds }}"{% endif %}>
+{# Needs `scada`, a ScadaView or None. _live.html stops showing the reading once it is too old. #}
+<div id="scada" data-live="always">
 {% if not scada %}
   <p class="note urgent">No SCADA data. Treat the transformer as live.</p>
 {% elif scada.is_stale %}
   <p class="note urgent">SCADA data is old. Treat the transformer as live.</p>
   <p class="facts">Last reading {{ scada.measured_at | local_time }}: {{ "energized" if scada.energized else "no power" }}, breaker {{ scada.breaker }}.</p>
 {% else %}
-  <p class="state">{{ "Energized" if scada.energized else "SCADA shows no power" }}</p>
-  <p class="facts">Breaker {{ scada.breaker }}{% if scada.oil_temperature_c is not none %}, oil {{ scada.oil_temperature_c }} °C{% endif %}. Measured {{ scada.measured_at | local_time }}, {{ scada.measured_at | age }}.</p>
+  <div data-age="{{ scada.age_seconds }}" data-limit="{{ scada.stale_after_seconds }}">
+    <p class="state">{{ "Energized" if scada.energized else "SCADA shows no power" }}</p>
+    <p class="facts">{% if not scada.energized %}Since {{ scada.power_changed_at | local_time }}. {% endif %}Breaker {{ scada.breaker }}{% if scada.oil_temperature_c is not none %}, oil {{ scada.oil_temperature_c }} °C{% endif %}.</p>
+    <p class="facts">Measured {{ scada.measured_at | local_time }}, {{ scada.measured_at | age }}.</p>
+  </div>
 {% endif %}
 </div>
-{% if scada and not scada.is_stale %}
-<script>
-  // The page can stay open for hours. Once the reading is too old, stop showing it as current.
-  (() => {
-    const box = document.getElementById("scada");
-    const opened = Date.now();
-    const check = () => {
-      const passed = Date.now() - opened;
-      if (passed >= 0 && Number(box.dataset.age) + passed / 1000 <= Number(box.dataset.limit)) return;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", check);
-      const note = document.createElement("p");
-      note.className = "note urgent";
-      note.setAttribute("role", "alert");
-      note.textContent = "This SCADA reading is old now. Treat the transformer as live and reload the page.";
-      box.replaceChildren(note);
-    };
-    const timer = setInterval(check, 5000);
-    document.addEventListener("visibilitychange", check);
-    addEventListener("pageshow", (event) => { if (event.persisted) location.reload(); });
-  })();
-</script>
-{% endif %}

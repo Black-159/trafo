@@ -1,6 +1,6 @@
-"""Signals from people at the transformer, and the two rules they put on restoring power.
+"""Signals from people at the transformer, and the rules they put on restoring power.
 
-A signal informs the SCADA operator. It never closes a fault and never restores power.
+A signal informs the SCADA operator. It never switches anything and never closes a fault.
 """
 
 from datetime import UTC, datetime
@@ -11,10 +11,13 @@ from sqlalchemy.orm import Session
 from app.core.errors import Conflict, NotFound, violated_constraint
 from app.faults import repository as faults
 from app.faults.models import Fault
+from app.outages import repository as outages
+from app.scada import repository as scada
+from app.scada import service as scada_service
 from app.transformers import repository as transformers
 from app.visits import repository
 from app.visits.models import SiteVisit
-from app.visits.schemas import Clearance, OperatorClearance
+from app.visits.schemas import Clearance, Earthing, OperatorClearance
 
 
 def arrive(session: Session, transformer_id: int, technician: str) -> SiteVisit:
@@ -34,11 +37,47 @@ def arrive(session: Session, transformer_id: int, technician: str) -> SiteVisit:
     return visit
 
 
-def clear(session: Session, transformer_id: int, technician: str, data: Clearance) -> SiteVisit:
-    """A technician reports being clear, for their own visit only and never for a colleague."""
+def _my_visit(session: Session, transformer_id: int, technician: str) -> SiteVisit:
     visit = repository.find_on_site(session, transformer_id, technician)
     if visit is None:
         raise NotFound(f"{technician} is not on site here")
+    return visit
+
+
+def request_power_off(session: Session, transformer_id: int, technician: str) -> SiteVisit:
+    """Asks the operator to switch the transformer off and lock it. Asking twice changes nothing."""
+    transformers.lock(session, transformer_id)
+    visit = _my_visit(session, transformer_id, technician)
+    outage = outages.get_ongoing(session, transformer_id)
+    if outage is not None and outage.isolated_at is not None:
+        raise Conflict(f"Already switched off and locked by {outage.isolated_by}")
+    if visit.power_off_requested_at is None:
+        visit.power_off_requested_at = datetime.now(UTC)
+        session.commit()
+    return visit
+
+
+def report_earthed(
+    session: Session, transformer_id: int, technician: str, steps: Earthing
+) -> SiteVisit:
+    """The technician tested for voltage and earthed, after the operator had locked the switch."""
+    transformers.lock(session, transformer_id)
+    visit = _my_visit(session, transformer_id, technician)
+    outage = outages.get_ongoing(session, transformer_id)
+    if outage is None or outage.isolated_at is None:
+        raise Conflict("The operator has not confirmed yet that it is switched off and locked.")
+    state = scada_service.view(scada.get(session, transformer_id))
+    if scada_service.shows_power_after(state, outage.isolated_at) and not state.is_stale:
+        raise Conflict("SCADA still shows power here. Keep clear and call the operator.")
+    if visit.earthed_at is None:
+        visit.earthed_at = datetime.now(UTC)
+        session.commit()
+    return visit
+
+
+def clear(session: Session, transformer_id: int, technician: str, data: Clearance) -> SiteVisit:
+    """A technician reports being clear, for their own visit only and never for a colleague."""
+    visit = _my_visit(session, transformer_id, technician)
     return _mark_clear(session, visit, technician, data.outcome, data.note)
 
 
@@ -47,6 +86,14 @@ def clear_for_someone(session: Session, visit_id: int, data: OperatorClearance) 
     visit = repository.get(session, visit_id)
     if visit is None:
         raise NotFound(f"Visit {visit_id} not found")
+    transformers.lock(session, visit.transformer_id)
+    session.refresh(visit)
+    if visit.earthed_at is not None and visit.cleared_at is None and not data.earthing_removed:
+        # Power on an earthed transformer is a short circuit.
+        raise Conflict(
+            f"{visit.technician} earthed this transformer. Confirm that the earthing is removed.",
+            needs="earthing_removed",
+        )
     return _mark_clear(session, visit, data.operator, data.outcome, data.note)
 
 

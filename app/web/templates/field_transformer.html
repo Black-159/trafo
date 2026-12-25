@@ -1,19 +1,70 @@
 {% extends "field_base.html" %}
 {% block content %}
 {% set url = "/t/" ~ transformer.qr_token %}
+{% set live_url = url %}
+{% include "_live.html" %}
 {% set clear_form = (form or {}).get("clear", {}) %}
 {% set fault_form = (form or {}).get("fault", {}) %}
 
+  <div id="urgent" data-live>
+  {% if isolation.scada == "power" %}
+  <p class="note urgent" data-alarm>SCADA shows power although it was switched off and locked. Keep clear and call the operator.</p>
+  {% endif %}
   {% for text in urgent %}<p class="note urgent">{{ text }}</p>{% endfor %}
+  </div>
 
   <h2>SCADA</h2>
   {% include "_scada.html" %}
 
-  {% if earlier %}
+  {% if earlier or transformer.generation_kw %}
   <h2>Be careful here</h2>
+  {% if transformer.generation_kw %}
+  <p class="note earlier">{{ transformer.generation_kw }} kW of solar panels or generators are connected behind this transformer. They can feed it even when its breaker is open.</p>
+  {% endif %}
   {% for text in earlier %}<p class="note earlier">{{ text }}</p>{% endfor %}
   {% endif %}
 
+  <section id="steps" data-live>
+  <h2>Before you touch it</h2>
+  {% set i = isolation %}
+  {% set can_report = my_visit and i.locked_at and i.scada != "power" and not i.earthed_at %}
+  {% if can_report %}<form method="post" action="{{ url }}/earthed">{% endif %}
+  <ol class="steps">
+    <li class="{{ 'stop' if i.scada == 'power' else 'done' if i.locked_at }}">Switched off
+      <small>{% if not i.locked_at %}Not confirmed by the operator{% else %}{{ i.locked_by }}, {{ i.locked_at | local_time }}.
+        {% if i.scada == "power" %}SCADA still shows power. Keep clear.{% elif i.scada == "no_power" %}SCADA shows no power.{% else %}SCADA has not confirmed it yet.{% endif %}{% endif %}</small></li>
+    <li class="{{ 'done' if i.locked_at }}">Locked against switching on
+      <small>{% if i.locked_at %}{{ i.locked_by }}, {{ i.locked_at | local_time }}{% else %}Not confirmed by the operator{% endif %}</small></li>
+    {% for key, done, todo, tick in (
+        ("tested", "Tested for voltage", "Test for voltage", "I tested for voltage and found none"),
+        ("earthed", "Earthed and short-circuited", "Earth and short-circuit", "I earthed and short-circuited it"),
+        ("covered", "Live parts nearby covered", "Cover live parts nearby", "I covered the live parts nearby"),
+    ) %}
+    {% if i.earthed_at %}
+    <li class="done">{{ done }}<small>{{ i.earthed_by }}, {{ i.earthed_at | local_time }}</small></li>
+    {% elif can_report %}
+    <li><label class="check"><input type="checkbox" name="{{ key }}" value="yes" required><span>{{ tick }}</span></label></li>
+    {% else %}
+    <li>{{ todo }}</li>
+    {% endif %}
+    {% endfor %}
+  </ol>
+  {% if can_report %}<button>Tell the operator: tested and earthed</button></form>{% endif %}
+  {% if my_visit and on_site | length == 1 %}
+  <p class="note earlier">You are the only one signed in here. Nobody works alone: ask your colleague to scan the code too.</p>
+  {% endif %}
+  {% if my_visit and not i.locked_at %}
+  {% if my_visit.power_off_requested_at %}
+  <p class="note earlier">You asked for power off {{ my_visit.power_off_requested_at | local_time }}. Waiting for the operator. Treat the transformer as live.</p>
+  {% else %}
+  <form method="post" action="{{ url }}/ask-power-off">
+    <button>Ask the operator to switch off and lock</button>
+  </form>
+  {% endif %}
+  {% endif %}
+  </section>
+
+  <section id="work" data-live>
   {% if my_visit %}
   <h2>Work finished</h2>
   <p class="facts">On site since {{ my_visit.arrived_at | local_time }} as {{ my_visit.technician }}. Not you? Change the name at the bottom of this page.</p>
@@ -38,7 +89,9 @@
   </form>
   <p class="facts">The operator cannot restore power while you are on site.</p>
   {% endif %}
+  </section>
 
+  <section id="people" data-live>
   <h2>On site now</h2>
   {% if on_site %}
   <ul>
@@ -47,7 +100,9 @@
     {% endfor %}
   </ul>
   {% else %}<p class="empty">Nobody is on site.</p>{% endif %}
+  </section>
 
+  <section id="faults" data-live>
   <h2>Open faults</h2>
   {% if open_faults %}
   <ul>
@@ -58,6 +113,7 @@
     {% endfor %}
   </ul>
   {% else %}<p class="empty">No open faults on this transformer.</p>{% endif %}
+  </section>
 
   <h2>What happened before</h2>
   {% if events %}

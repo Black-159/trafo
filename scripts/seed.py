@@ -108,7 +108,9 @@ def generate(seed: int) -> Dataset:
     for transformer in data.transformers:
         _add_history(rng, data, transformer)
     _add_open_records(rng, data)
+    # Their own generators: what was added later leaves the older rows as they were.
     _add_visits(random.Random(f"visits-{seed}"), data)
+    _add_generation(random.Random(f"generation-{seed}"), data)
     return data
 
 
@@ -230,6 +232,16 @@ def _add_visits(rng: random.Random, data: Dataset) -> None:
             )
         data.visits.append(
             _visit(fault, start + length * 0.5, start + length * 0.9, "repaired", "")
+        )
+
+
+def _add_generation(rng: random.Random, data: Dataset) -> None:
+    """Solar panels or generators on the customer side of every seventh transformer or so."""
+    for transformer in data.transformers:
+        has_any = rng.random() < 0.15
+        share = rng.uniform(0.05, 0.4)
+        transformer["generation_kw"] = (
+            round(transformer["rated_power_kva"] * share) if has_any else 0
         )
 
 

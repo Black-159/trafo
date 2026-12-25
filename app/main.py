@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -22,7 +23,7 @@ from app.reports.router import router as reports_router
 from app.scada.router import router as scada_router
 from app.transformers.router import districts_router
 from app.transformers.router import router as transformers_router
-from app.web.render import render
+from app.web.render import STATIC, render
 
 logger = logging.getLogger(__name__)
 
@@ -90,3 +91,4 @@ for router in (
     field_router,
 ):
     api.include_router(router)
+api.mount("/static", StaticFiles(directory=STATIC))

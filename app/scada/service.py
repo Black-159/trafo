@@ -32,6 +32,11 @@ def record(session: Session, readings: list[Reading]) -> int:
     return updated
 
 
+def shows_power_after(state: ScadaState | ScadaView | None, moment: datetime) -> bool:
+    """Power was measured later than this moment, for example after somebody switched it off."""
+    return state is not None and state.energized and state.measured_at > moment
+
+
 def view(state: ScadaState | None) -> ScadaView | None:
     if state is None:
         return None
@@ -42,6 +47,7 @@ def view(state: ScadaState | None) -> ScadaView | None:
         oil_temperature_c=state.oil_temperature_c,
         alarm=state.alarm,
         measured_at=state.measured_at,
+        power_changed_at=state.power_changed_at,
         age_seconds=max(0, int(age.total_seconds())),
         is_stale=age > STALE_AFTER,
         stale_after_seconds=int(STALE_AFTER.total_seconds()),

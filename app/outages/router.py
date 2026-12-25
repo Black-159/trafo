@@ -4,7 +4,7 @@ from app.core.db import SessionDep
 from app.core.schemas import DbId, Limit, Offset, Page
 from app.core.security import RequireApiKey
 from app.outages import repository, service
-from app.outages.schemas import OutageCreate, OutageOut, OutageRestore
+from app.outages.schemas import OutageCreate, OutageIsolate, OutageOut, OutageRestore
 
 router = APIRouter(prefix="/api/outages", tags=["outages"])
 
@@ -26,6 +26,11 @@ def list_outages(
     return Page(
         items=[OutageOut.model_validate(o) for o in items], total=total, limit=limit, offset=offset
     )
+
+
+@router.post("/{outage_id}/isolate", dependencies=[RequireApiKey])
+def confirm_isolation(outage_id: DbId, data: OutageIsolate, session: SessionDep) -> OutageOut:
+    return OutageOut.model_validate(service.confirm_isolation(session, outage_id, data))
 
 
 @router.post("/{outage_id}/restore", dependencies=[RequireApiKey])

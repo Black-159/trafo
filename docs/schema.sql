@@ -26,7 +26,10 @@ CREATE TABLE transformers (
     rated_power_kva  INTEGER NOT NULL CHECK (rated_power_kva > 0),
     customer_count   INTEGER NOT NULL CHECK (customer_count >= 0),
     installed_on     DATE    NOT NULL,
-    is_active        BOOLEAN NOT NULL DEFAULT TRUE
+    is_active        BOOLEAN NOT NULL DEFAULT TRUE,
+    -- Solar panels and generators on the customer side. They can feed the transformer
+    -- even when its breaker is open.
+    generation_kw    INTEGER NOT NULL DEFAULT 0 CHECK (generation_kw >= 0)
 );
 CREATE INDEX ix_transformers_district ON transformers (district_id);
 
@@ -63,11 +66,15 @@ CREATE TABLE outages (
     restored_at         TIMESTAMPTZ,                           -- NULL = still out
     restored_by         TEXT,                                  -- the SCADA operator
     affected_customers  INTEGER     NOT NULL CHECK (affected_customers > 0),
+    isolated_at         TIMESTAMPTZ,                           -- the operator: "switched off and locked"
+    isolated_by         TEXT,
     -- An outage cannot point at another transformer's fault.
     FOREIGN KEY (fault_id, transformer_id) REFERENCES faults (id, transformer_id),
     CONSTRAINT restored_after_started CHECK (restored_at > started_at),
     CONSTRAINT restored_by_needs_time CHECK (restored_by IS NULL OR restored_at IS NOT NULL),
     CONSTRAINT planned_has_no_fault CHECK (NOT (is_planned AND fault_id IS NOT NULL)),
+    CONSTRAINT isolation_fields_together CHECK ((isolated_at IS NULL) = (isolated_by IS NULL)),
+    CONSTRAINT isolated_during_outage CHECK (isolated_at >= started_at AND isolated_at <= restored_at),
     -- Two outages of one transformer cannot overlap in time.
     CONSTRAINT no_overlapping_outages EXCLUDE USING gist (
         transformer_id WITH =, tstzrange(started_at, restored_at) WITH &&)
@@ -97,7 +104,11 @@ CREATE TABLE site_visits (
     cleared_by      TEXT,
     outcome         TEXT        CHECK (outcome IN ('repaired', 'not_repaired', 'unsafe')),
     note            TEXT        NOT NULL DEFAULT '',
+    power_off_requested_at  TIMESTAMPTZ,                       -- "please switch it off and lock it"
+    earthed_at      TIMESTAMPTZ,                               -- "tested for voltage and earthed"
     CONSTRAINT cleared_after_arrived CHECK (cleared_at >= arrived_at),
+    CONSTRAINT requested_after_arrived CHECK (power_off_requested_at >= arrived_at),
+    CONSTRAINT earthed_after_arrived CHECK (earthed_at >= arrived_at),
     CONSTRAINT clear_fields_together CHECK (
         (cleared_at IS NULL AND cleared_by IS NULL AND outcome IS NULL) OR
         (cleared_at IS NOT NULL AND cleared_by IS NOT NULL AND outcome IS NOT NULL))
@@ -114,5 +125,7 @@ CREATE TABLE scada_states (
     oil_temperature_c  NUMERIC(5, 1),
     alarm              TEXT        CHECK (alarm IN
                          ('overload', 'high_temperature', 'gas_relay', 'earth_fault')),
-    measured_at        TIMESTAMPTZ NOT NULL
+    measured_at        TIMESTAMPTZ NOT NULL,
+    power_changed_at   TIMESTAMPTZ NOT NULL,                   -- first reading with this value of energized
+    CONSTRAINT power_changed_before_reading CHECK (power_changed_at <= measured_at)
 );

@@ -22,6 +22,12 @@ def test_nothing_lies_in_the_future(data):
     assert all(f["opened_at"] < now and (f["closed_at"] or now) <= now for f in data.faults)
 
 
+def test_some_transformers_have_generation_behind_them(data):
+    known = [t for t in data.transformers if t["generation_kw"]]
+    assert 20 < len(known) < 80
+    assert all(t["generation_kw"] < t["rated_power_kva"] for t in known)
+
+
 def test_open_records(data):
     assert sum(f["closed_at"] is None for f in data.faults) == 5
     assert sum(o["restored_at"] is None for o in data.outages) == 2

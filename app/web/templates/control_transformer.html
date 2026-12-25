@@ -11,18 +11,31 @@
 {% block header %}
   <p style="margin:0 0 .5rem"><a href="/control-room">Control room</a></p>
   <h1>{{ s.code }}</h1>
-  <p><span class="stage {{ labels[s.stage][1] }}">{{ labels[s.stage][0] }}</span></p>
 {% endblock %}
 {% block content %}
-  {% if s.stage == "live_with_crew" %}
+  {% set outage = s.ongoing_outage %}
+  {% set asking = s.people_on_site | selectattr("power_off_requested_at") | map(attribute="technician") | join(", ") %}
+  {% set typed = typed or {} %}
+  {% set live_url = url %}
+  {% include "_live.html" %}
+
+  <div id="status" data-live>
+  <p><span class="stage {{ labels[s.stage][1] }}">{{ labels[s.stage][0] }}</span></p>
+  {% if s.stage == "live_although_locked" %}
+  <p class="note urgent" data-alarm>SCADA shows power although {{ outage.isolated_by }} locked it {{ outage.isolated_at | local_time }}.{% if s.people_on_site %} Call the crew now.{% endif %}</p>
+  {% elif s.stage == "power_off_requested" %}
+  <p class="note urgent">Switch it off and lock it. Asked by {{ asking }}.</p>
+  {% elif s.stage == "live_with_crew" %}
   <p class="note urgent">SCADA last showed power here and somebody is on site. Call the crew.</p>
   {% endif %}
-
+  {% if s.power_lost_at %}<p class="note urgent">SCADA shows no power since {{ s.power_lost_at | local_time }} and no outage is recorded.</p>{% endif %}
   {% if scada and scada.alarm %}<p class="note urgent">SCADA alarm: {{ scada.alarm | words | lower }}</p>{% endif %}
+  </div>
 
   <h2>SCADA</h2>
   {% include "_scada.html" %}
 
+  <section id="crew" data-live>
   <h2>Crew</h2>
   {% if s.last_signal %}
   <p class="note {{ 'urgent' if s.last_signal.outcome == 'unsafe' else 'ok' if s.last_signal.outcome == 'repaired' else 'earlier' }}">
@@ -33,6 +46,8 @@
   <ul>
     {% for visit in s.people_on_site %}
     <li>{{ visit.technician }}<small>on site since {{ visit.arrived_at | local_time }}</small>
+      {% if visit.power_off_requested_at %}<small>asked for power off {{ visit.power_off_requested_at | local_time }}</small>{% endif %}
+      {% if visit.earthed_at %}<small>tested and earthed {{ visit.earthed_at | local_time }}</small>{% endif %}
       <details>
         <summary>Mark {{ visit.technician }} as clear yourself</summary>
         <form method="post" action="{{ url }}/visits/{{ visit.id }}/clear">
@@ -43,13 +58,58 @@
             </select></label>
           <label>How did you confirm that everyone is clear?
             <textarea name="note" rows="2" required maxlength="2000"></textarea></label>
+          {% if visit.earthed_at %}
+          <label class="check"><input type="checkbox" name="earthing_removed" value="yes" required>
+            <span>{{ visit.technician }} earthed this transformer. The earthing has been removed.</span></label>
+          {% endif %}
           <button>Mark {{ visit.technician }} as clear</button>
         </form>
       </details></li>
     {% endfor %}
   </ul>
   {% elif not s.last_signal %}<p class="empty">Nobody is on site.</p>{% endif %}
+  </section>
 
+  <section id="power" data-live>
+  <h2>Power</h2>
+  {% if outage %}
+  <p class="facts">Out since {{ outage.started_at | local_time }}, {{ outage.affected_customers }} customers affected.</p>
+  {% if outage.isolated_at %}
+  <p class="facts">Switched off and locked by {{ outage.isolated_by }}, {{ outage.isolated_at | local_time }}.</p>
+  {% else %}
+  <p class="note earlier">Not locked. Power could come back while a crew is working.</p>
+  <form method="post" action="{{ url }}/lock/{{ outage.id }}">
+    <button>Confirm: switched off and locked</button>
+  </form>
+  {% endif %}
+  {% if s.people_on_site %}
+  <p class="note earlier">Blocked until everyone is clear: {{ s.people_on_site | map(attribute="technician") | join(", ") }}.</p>
+  {% else %}
+  <form method="post" action="{{ url }}/restore/{{ outage.id }}">
+    {% if s.last_signal and s.last_signal.outcome == "unsafe" %}
+    <label class="check"><input type="checkbox" name="unsafe_acknowledged" value="yes" required>
+      <span>The crew marked this site unsafe. I have checked it and power can return.</span></label>
+    {% endif %}
+    <button>Restore power</button>
+  </form>
+  {% endif %}
+  {% elif s.power_lost_at %}
+  <form method="post" action="{{ url }}/cut">
+    <p>{{ transformer.customer_count }} customers have no power. Open the switch and lock it, so that power cannot come back by itself.</p>
+    <button>Record the outage and lock</button>
+  </form>
+  {% else %}
+  <details {% if asking %}open{% endif %}>
+    <summary>Cut power</summary>
+    <form method="post" action="{{ url }}/cut">
+      <p>{{ transformer.customer_count }} customers lose power.{% if transformer.generation_kw %} {{ transformer.generation_kw }} kW of solar panels or generators behind the transformer are not switched off by this.{% endif %}</p>
+      <button class="danger">Cut power and lock</button>
+    </form>
+  </details>
+  {% endif %}
+  </section>
+
+  <section id="faults" data-live>
   <h2>Open faults</h2>
   {% if s.open_faults %}
   <ul>
@@ -65,30 +125,23 @@
     {% endfor %}
   </ul>
   {% else %}<p class="empty">No open faults.</p>{% endif %}
+  </section>
 
-  <h2>Power</h2>
-  {% if s.ongoing_outage %}
-  <p class="facts">Out since {{ s.ongoing_outage.started_at | local_time }}, {{ s.ongoing_outage.affected_customers }} customers affected.</p>
-  {% if s.people_on_site %}
-  <p class="note earlier">Blocked until everyone is clear: {{ s.people_on_site | map(attribute="technician") | join(", ") }}.</p>
-  {% else %}
-  <form method="post" action="{{ url }}/restore/{{ s.ongoing_outage.id }}">
-    {% if s.last_signal and s.last_signal.outcome == "unsafe" %}
-    <label class="check"><input type="checkbox" name="unsafe_acknowledged" value="yes" required>
-      <span>The crew marked this site unsafe. I have checked it and power can return.</span></label>
-    {% endif %}
-    <button>Restore power</button>
-  </form>
-  {% endif %}
-  {% else %}
-  <details>
-    <summary>Cut power</summary>
-    <form method="post" action="{{ url }}/cut">
-      <p>{{ transformer.customer_count }} customers lose power.</p>
-      <button class="danger">Cut power now</button>
+  <details {% if typed %}open{% endif %}>
+    <summary>Open a fault</summary>
+    <form method="post" action="{{ url }}/faults">
+      <label>Fault type
+        <select name="fault_type" required>
+          <option value="">Choose</option>
+          {% for type in fault_types %}
+          <option value="{{ type }}" {% if typed.fault_type == type %}selected{% endif %}>{{ type | words }}</option>
+          {% endfor %}
+        </select></label>
+      <label>Description
+        <textarea name="description" rows="2" maxlength="2000">{{ typed.description }}</textarea></label>
+      <button>Open fault</button>
     </form>
   </details>
-  {% endif %}
 
   <h2>QR code</h2>
   <img class="qr" src="{{ qr_image }}" alt="QR code of {{ s.code }}">

@@ -37,6 +37,13 @@ def get_by_token(session: Session, token: uuid.UUID) -> Transformer:
     return transformer
 
 
+def get_by_code(session: Session, code: str) -> Transformer:
+    transformer = repository.get_by_code(session, code) if "\x00" not in code else None
+    if transformer is None:
+        raise NotFound("There is no transformer with this code.")
+    return transformer
+
+
 def _event(kind: str, at: datetime, record: BaseModel) -> HistoryEvent:
     return HistoryEvent(type=kind, at=at, record=record.model_dump())
 

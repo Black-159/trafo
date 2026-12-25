@@ -39,6 +39,21 @@ OUTAGE = (
         ),
         ("month_is_first_day", "INSERT INTO district_customer_counts VALUES (1, '2026-04-02', 5)"),
         ("restored_after_started", OUTAGE + "(3, NULL, FALSE, '2027-01-02', '2027-01-02', 5)"),
+        ("isolation_fields_together", "UPDATE outages SET isolated_at = started_at"),
+        (
+            "isolated_during_outage",
+            "UPDATE outages SET isolated_by = 'x', isolated_at = started_at - interval '1 minute'",
+        ),
+        (
+            "isolated_during_outage",
+            "UPDATE outages SET isolated_by = 'x', isolated_at = restored_at + interval '1 minute' "
+            "WHERE restored_at IS NOT NULL",
+        ),
+        (
+            "earthed_after_arrived",
+            "INSERT INTO site_visits (transformer_id, technician, arrived_at, earthed_at) "
+            "VALUES (1, 'x', '2026-03-05 10:00+03', '2026-03-05 09:00+03')",
+        ),
     ],
 )
 def test_bad_rows_are_rejected(metrics_fixture, constraint, sql):
